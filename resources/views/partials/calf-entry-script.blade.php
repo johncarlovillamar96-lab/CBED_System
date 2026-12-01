@@ -112,7 +112,7 @@ function calfDropPage(monitoringMode = false) {
         damFor(row) {
             if (this.monitoringCalf) return this.monitoringCalf.dam;
             if (!row.mother_id) return null;
-            return this.calfInventory.find(animal => String(animal.animal_id) === String(row.mother_id) || String(animal.id) === String(row.mother_id));
+            return this.calfInventory.find(animal => [animal.registry_number, animal.animal_id, animal.id].some(id => String(id) === String(row.mother_id)));
         },
         get motherIdDisplay() {
             return String(this.damFor(this.addForm)?.registry_number ?? '').trim() || this.addForm.mother_id;
@@ -353,6 +353,9 @@ function calfDropPage(monitoringMode = false) {
             const cid = String(a.cooperative_id ?? '').trim();
             const c = cid ? coops.find(x => String(x?.id ?? x?.db_id ?? x?.cooperative_id ?? '').trim() === cid) : null;
             const cooperative = c ? String(c?.cooperative_name ?? c?.name ?? c?.coop_name ?? c?.association_name ?? '').trim() : String(a.cooperative_name ?? a.association_coop_institution ?? '').trim();
+            const damIdentifier = norm(a.dam_id);
+            const dams = this.calfInventory.filter(dam => String(dam.cooperative_id ?? '') === cid
+                && [dam.registry_number, dam.animal_id].some(id => norm(id) === damIdentifier));
             const sexRaw = String(a.sex ?? '').trim().toLowerCase();
             const sex = ['f','female'].includes(sexRaw) ? 'Female' : (['m','male'].includes(sexRaw) ? 'Male' : '');
             const dob = String(a.birth_date || a.birthday || '').slice(0,10);
@@ -362,7 +365,8 @@ function calfDropPage(monitoringMode = false) {
             return {
                 id: 'inv-' + a.id, inventory_id: a.id, source: 'Inventory',
                 calf_id: String(a.registry_number || a.bolus_id || a.tag_no || a.animal_id || a.id).trim(),
-                mother_id: String(a.dam_id).trim(), farmer, province: this.normalizeProvince(a.province),
+                mother_id: String(a.dam_id).trim(), mother_registry_id: dams.length === 1 ? dams[0].registry_number : null,
+                farmer, province: this.normalizeProvince(a.province),
                 municipality: a.municipality || '', barangay: a.barangay || '', cooperative,
                 date_of_birth: dob, sex, breed: String(a.breed ?? '').trim(), sire_id: String(a.sire_id ?? '').trim(),
                 classification: a.classification, parity: a.parity,
@@ -464,7 +468,7 @@ function calfDropPage(monitoringMode = false) {
                     || (this.filterBreed && record.breed!==this.filterBreed)
                     || (this.filterSex && record.sex!==this.filterSex))return false;
                 if(!terms.length)return true;
-                const values=this.fields.map(field=>normalize(record[field]));
+                const values=[...this.fields.map(field=>normalize(record[field])), normalize(record.mother_registry_id)];
                 return terms.every(term=>values.some(value=>value.includes(term)));
             });
         },
@@ -508,9 +512,6 @@ function calfDropPage(monitoringMode = false) {
                 {title:'Female Calves',value:records.filter(r=>r.sex==='Female').length,description:'Female calves across all statuses',icon:'fa-solid fa-venus'},
                 {title:'Male Calves',value:records.filter(r=>r.sex==='Male').length,description:'Male calves across all statuses',icon:'fa-solid fa-mars'}
             ];
-        },
-        get birthYearSummary() {
-            return this.summarizeBirthYears(this.matchingCalfRecords);
         },
         get birthYearReportRows() {
             const hasCalfId = record => String(record.calf_id ?? '').trim() !== '';
@@ -844,21 +845,6 @@ function calfDropPage(monitoringMode = false) {
             const classification = this.birthYearCalfClassification(record).toLowerCase();
             return ['yearling heifer', 'female calf'].includes(classification) ? '—' : (record.parity ?? '—');
         },
-        get cooperativeBirthYearSummaries() {
-            const directoryNames = this.cooperativeDirectoryNames;
-            const groups=new Map();
-            for(const record of this.matchingCalfRecords){
-                const name = directoryNames.get(String(record.cooperative ?? '').trim().toLowerCase());
-                if (!name) continue;
-                if(!groups.has(name))groups.set(name,[]);
-                groups.get(name).push(record);
-            }
-            return [...groups.entries()]
-                .sort(([a],[b])=>a.localeCompare(b))
-                .map(([name,records])=>({name,years:this.summarizeBirthYears(records)}))
-                .filter(group=>group.years.length)
-                .map(({name,years})=>({name,years:Object.fromEntries(years.map(item=>[item.year,item]))}));
-        },
         summarizeBirthYears(records) {
             const counts=new Map();
             records.forEach(record=>{
@@ -893,7 +879,8 @@ function calfDropPage(monitoringMode = false) {
         paginatedRecords() { const list=this.filteredRecords; if(this.page>this.totalPages()) this.page=this.totalPages(); return list.slice((this.page-1)*this.perPage,this.page*this.perPage); },
         options(field, records = this.allRecords) { return [...new Set(records.map(r=>String(r[field] ?? '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})); },
         distribution(field) { const counts={}; this.filteredRecords.forEach(r=>{const name=String(r[field]||'Not specified');counts[name]=(counts[name]||0)+1;}); const max=Math.max(1,...Object.values(counts)); return Object.entries(counts).map(([name,count])=>({name,count,percent:count/max*100})).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name)); },
-        label(field) { const labels={calf_id:'Calf ID',mother_id:'Mother ID',farmer:'Farmer Name',province:'Province',cooperative:'Cooperative',date_of_birth:'Date of Birth / Event Date',sex:'Sex',breed:'Breed',sire_id:'Sire / Bull ID',monitored_date:'Monitored Date',reported_year:'Reported Year',birth_outcome:'Birth Outcome',animal_status:'Animal Status',breed_series:'Breed Series',remarks:'Remarks'}; return labels[field]||field; },
+        displayValue(record, field) { return record?.[field === 'mother_id' ? 'mother_registry_id' : field]; },
+        label(field) { const labels={calf_id:'Calf ID',mother_id:'Mother Registry Number',farmer:'Farmer Name',province:'Province',cooperative:'Cooperative',date_of_birth:'Date of Birth / Event Date',sex:'Sex',breed:'Breed',sire_id:'Sire / Bull ID',monitored_date:'Monitored Date',reported_year:'Reported Year',birth_outcome:'Birth Outcome',animal_status:'Animal Status',breed_series:'Breed Series',remarks:'Remarks'}; return labels[field]||field; },
         generatedId(r) { const mother=String(r.mother_id||'').trim().replace(/\s+/g,'-'); const year=String(r.reported_year|| (r.date_of_birth ? r.date_of_birth.slice(0,4) : new Date().getFullYear())).slice(-2); const series=this.calfSeries(r) || String(r.breed_series||'6').trim() || '6'; if (!mother || r.birth_outcome === 'Live Birth') return ''; const code=r.birth_outcome==='Stillbirth'?'SB':'AB'; return `${series}-${code}-${year}-${mother}`; },
         emptyRow() { return {_key:++this.rowKey,calf_id:'',mother_id:'',farmer:'',province:'',municipality:'',barangay:'',cooperative:'',date_of_birth:'',sex:'',breed:'',sire_id:'',monitored_date:new Date().toISOString().slice(0,10),reported_year:String(new Date().getFullYear()),birth_outcome:'Live Birth',animal_status:'Live',breed_series:'6',remarks:''}; },
         openAdd() {
@@ -928,7 +915,7 @@ function calfDropPage(monitoringMode = false) {
             const matingMethod = String(data.mating_method ?? data.nm_ai ?? data.breeding_method ?? '').trim().toUpperCase();
             this.addForm = {
                 ...this.emptyRow(),
-                mother_id: String(context.dam.animal_id || context.dam.registry_number || context.dam.id),
+                mother_id: String(context.dam.registry_number || context.dam.animal_id || context.dam.id),
                 cooperative_id: context.cooperativeId,
                 herd_code: data.herd_code ?? '',
                 cooperative: context.cooperative,
@@ -1055,17 +1042,17 @@ function calfDropPage(monitoringMode = false) {
                 .map(record => normalize(record.mother_id)).filter(Boolean));
             return this.calfInventory.filter(animal=>farmerIds.has(String(animal.farmer_id))
                 && (this.selectedCooperativeCode !== 'AST' || String(animal.cooperative_id) === cooperativeFilter || this.isMappedAnimalIndustryDam(animal))
-                && animal.animal_id && animal.live_breedable_female === true
+                && animal.registry_number && animal.live_breedable_female === true
                 && ![animal.id, animal.animal_id, animal.registry_number, animal.bolus_id, animal.tag_number]
                     .some(id => recordedDams.has(normalize(id))));
         },
         get manualMotherIsEligible() {
-            return this.manualMothers.some(mother => mother.animal_id === this.addForm.mother_id);
+            return this.manualMothers.some(mother => String(mother.registry_number) === this.addForm.mother_id);
         },
         get manualMotherIneligibility() {
             if (this.showMatingPicker || !this.addForm.mother_id || this.manualMotherIsEligible) return '';
             const dam = this.damFor(this.addForm);
-            if (!dam) return 'Enter a Mother ID that exists in Carabao Inventory.';
+            if (!dam) return 'Enter a Mother Registry Number that exists in Carabao Inventory.';
 
             const status = String(dam.status ?? '').trim();
             const exitStatus = String(dam.nature_of_exit ?? '').trim();
@@ -1106,7 +1093,7 @@ function calfDropPage(monitoringMode = false) {
         chooseMotherFromSearch() {
             const matches = this.matchingManualMothers;
             const query = this.motherQuery.trim().toUpperCase();
-            const exact = matches.find(mother => String(mother.animal_id).toUpperCase() === query);
+            const exact = matches.find(mother => String(mother.registry_number).toUpperCase() === query);
             if (exact || matches.length === 1) this.selectManualMother(exact || matches[0]);
         },
         updateManualMother(value) {
@@ -1119,7 +1106,7 @@ function calfDropPage(monitoringMode = false) {
 
             const mother = this.calfInventory.find(animal => [animal.animal_id, animal.registry_number]
                 .some(candidate => String(candidate ?? '').trim().toUpperCase() === id));
-            if (mother) this.selectManualMother(mother, false);
+            if (mother?.registry_number) this.selectManualMother(mother, false);
         },
         selectManualMother(mother, focusPicker = true) {
             const farmer = this.calfFarmers.find(candidate => String(candidate.id) === String(mother.farmer_id));
@@ -1128,8 +1115,8 @@ function calfDropPage(monitoringMode = false) {
                 ? this.addForm.cooperative_id : String(farmer.cooperative_id);
             if (cooperativeId !== this.addForm.cooperative_id) this.changeManualCooperative(cooperativeId);
             this.changeManualFarmer(String(farmer.id));
-            this.addForm.mother_id = mother.animal_id;
-            this.motherInput = String(mother.animal_id);
+            this.addForm.mother_id = String(mother.registry_number);
+            this.motherInput = String(mother.registry_number);
             if (focusPicker) this.$refs.motherTrigger.focus();
         },
         isWithinCalfEventInterval(record, selectedDate) {
@@ -1263,7 +1250,7 @@ function calfDropPage(monitoringMode = false) {
                 return;
             }
             if(!this.showMatingPicker && !this.manualMotherIsEligible){
-                this.msg(this.manualMotherIneligibility || 'Enter or select an eligible Mother ID from inventory.');
+                this.msg(this.manualMotherIneligibility || 'Enter or select an eligible Mother Registry Number from inventory.');
                 return;
             }
             if(!this.showMatingPicker && !this.manualFarmers.some(farmer=>String(farmer.id)===this.addForm.farmer_id)){
@@ -1295,7 +1282,7 @@ function calfDropPage(monitoringMode = false) {
                 else if(!r.animal_status)r.animal_status='Live';
             });
             if(!valid.length){
-                this.msg('Mother ID and event date are required. Live births also require Sex.');
+                this.msg('Mother Registry Number and event date are required. Live births also require Sex.');
                 return;
             }
 
@@ -1461,8 +1448,8 @@ function calfDropPage(monitoringMode = false) {
         exportCSV() {
             const escapeCSV = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
             const lines = [
-                this.fields.map(escapeCSV).join(','),
-                ...this.filteredRecords.map(record => this.fields.map(field => escapeCSV(record[field])).join(',')),
+                this.fields.map(field => escapeCSV(field === 'mother_id' ? 'Mother Registry Number' : field)).join(','),
+                ...this.filteredRecords.map(record => this.fields.map(field => escapeCSV(this.displayValue(record, field))).join(',')),
             ];
             const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
@@ -1496,7 +1483,7 @@ function calfDropPage(monitoringMode = false) {
                     };
                     const normalizeHeader=header=>{
                         const key=header.trim().toLowerCase().replace(/[\s/-]+/g,'_');
-                        const aliases={calf:'calf_id',calfid:'calf_id',mother:'mother_id',motherid:'mother_id',farmer_name:'farmer',birth_date:'date_of_birth',sex_of_calf:'sex',bull_id:'sire_id',sire_bull_id:'sire_id',year:'reported_year',outcome:'birth_outcome',status:'animal_status',series:'breed_series',event_date:'date_of_birth'};
+                        const aliases={calf:'calf_id',calfid:'calf_id',mother:'mother_id',motherid:'mother_id',mother_registry_id:'mother_id',mother_registry_number:'mother_id',farmer_name:'farmer',birth_date:'date_of_birth',sex_of_calf:'sex',bull_id:'sire_id',sire_bull_id:'sire_id',year:'reported_year',outcome:'birth_outcome',status:'animal_status',series:'breed_series',event_date:'date_of_birth'};
                         return aliases[key]||key;
                     };
                     const headers=parseLine(lines.shift()).map(normalizeHeader);
@@ -1513,7 +1500,7 @@ function calfDropPage(monitoringMode = false) {
                             imported.push(row);
                         }
                     });
-                    if(!imported.length){this.msg('No valid rows found. Check Calf ID, Mother ID, and Sex columns.');return;}
+                    if(!imported.length){this.msg('No valid rows found. Check Calf ID, Mother Registry Number, and Sex columns.');return;}
                     await this.saveRecords(imported);
                 }catch(e){
                     console.error('Could not import calf records:',e);

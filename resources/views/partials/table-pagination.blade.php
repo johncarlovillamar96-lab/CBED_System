@@ -18,7 +18,20 @@
     </div>
     <div class="flex items-center gap-2">
         <button type="button" @click="{{ $page }} = Math.max(1, {{ $page }} - 1)" :disabled="{{ $page }} <= 1" class="cbed-page-button">Previous</button>
-        <span class="whitespace-nowrap text-sm">Page <b x-text="{{ $page }}"></b> of <b x-text="{{ $pages }}"></b></span>
+        <template x-if="{{ $pages }} > 1">
+            <label class="flex items-center gap-2 whitespace-nowrap text-sm">
+                Page
+                <select aria-label="Jump to page"
+                        x-model.number="{{ $page }}"
+                        class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-semibold">
+                    <template x-for="number in {{ $pages }}" :key="number">
+                        <option :value="number" x-text="number"></option>
+                    </template>
+                </select>
+                of <b x-text="{{ $pages }}"></b>
+            </label>
+        </template>
+        <span x-show="{{ $pages }} <= 1" class="whitespace-nowrap text-sm">Page <b x-text="{{ $page }}"></b> of <b x-text="{{ $pages }}"></b></span>
         <button type="button" @click="{{ $page }} = Math.min({{ $pages }}, {{ $page }} + 1)" :disabled="{{ $page }} >= {{ $pages }}" class="cbed-page-button">Next</button>
     </div>
 </div>

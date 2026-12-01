@@ -1,268 +1,288 @@
-
 @extends('layouts.admin')
 
-@section('title', 'Dashboard')
+@section('title', 'Animal Management Dashboard')
 @section('dataSource', 'database')
 @section('page-heading', 'Dashboard')
+@section('workspaceBodyClass', 'dashboard-workspace')
+
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
+@endpush
 
 @section('content')
+@php
+    $kpis = [
+        ['Total Farmers', $counts['farmers'], 'Registered farmers', 'fa-users', 0, ''],
+        ['Cooperatives', $counts['cooperatives'], 'Partner organizations', 'fa-people-group', 0, ''],
+        ['Total Carabaos', $animalSummary['animals'], 'Animal inventory', 'fa-cow', 0, ''],
+        ['Milk Production', $milkTotal, 'Recorded production in '.$milkYear, 'fa-droplet', 1, ' L'],
+    ];
+    $parities = ['Parity 0' => $animalSummary['parity_0'], 'Parity 1' => $animalSummary['parity_1'],
+        'Parity 2' => $animalSummary['parity_2'], 'Parity 3' => $animalSummary['parity_3'], 'Parity 4+' => $animalSummary['parity_4_plus']];
+    $statuses = [
+        'Live' => $animalSummary['live'], 'Dead' => $animalSummary['dead'], 'Pregnant' => $animalSummary['pregnant'],
+        'Breedable' => $animalSummary['breedable'], 'Lactating' => $animalSummary['lactating'], 'Cow Dry' => $animalSummary['dry'],
+        'Parity 1+' => array_sum(array_slice($parities, 1)),
+    ];
+    $provinceColumns = ['province' => 'Province', 'live' => 'Live', 'dead_or_out' => 'Dead or Out',
+        'breedable' => 'Breedable', 'pregnant' => 'Pregnant', 'lactating' => 'Lactating'];
+    $liveInventory = array_sum(array_column($provincialSummary, 'live'));
+    $pregnantTotal = $animalSummary['pregnant'];
+    $pregnancy = ['AI · Artificial insemination' => $pregnancyMethods['AI'], 'NM · Natural mating' => $pregnancyMethods['NM'],
+        'Method unknown' => $pregnancyMethods['Unknown']];
+    $pregnancyColors = ['#002366', '#F5B800', '#7d8aa1'];
+    $classifications = ['female' => $classificationSummary['female'] ?? [], 'male' => $classificationSummary['male'] ?? []];
+    $unrecordedClassifications = $classificationSummary['unknown'] ?? [];
+    $months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+@endphp
 
-<div class="management-page dashboard-page min-w-0 bg-slate-50 text-slate-800">
-<x-admin-page-header title="Welcome to CBED Data System" description="Monitor farmers, carabaos, and enterprise development activities." breadcrumb="Dashboard" />
-
-<!-- Statistics -->
-<div class="cbed-mobile-dashboard-grid mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
-    <div class="cbed-card dashboard-stat-card management-summary-card p-5">
-        <div class="flex items-center justify-between">
+<div class="livestock-dashboard">
+    <header class="dash-header">
+        <div class="flex min-w-0 items-center gap-3">
+            <button type="button" class="dash-button dash-sidebar-toggle hidden lg:inline-flex" aria-controls="cbed-sidebar"
+                    :aria-expanded="(!sidebarCollapsed).toString()" :aria-label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+                    @click="sidebarCollapsed = !sidebarCollapsed">
+                <i class="fa-solid" :class="sidebarCollapsed ? 'fa-angles-right' : 'fa-angles-left'" aria-hidden="true"></i>
+            </button>
             <div>
-                <p class="text-sm font-medium text-slate-500">Total Farmers</p>
-                <h3 class="mt-3 text-3xl font-bold text-slate-800">{{ number_format($counts['farmers'] ?? 0) }}</h3>
-                <p class="mt-2 text-xs text-slate-400">Registered farmers</p>
-            </div>
-            <div class="dashboard-stat-icon flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-xl text-blue-600">
-                <i class="fa-solid fa-users"></i>
+                <p class="dash-breadcrumb">Workspace <span aria-hidden="true">/</span> Dashboard</p>
+                <h1>Animal Management Dashboard</h1>
             </div>
         </div>
-    </div>
+        <span class="dash-year"><span aria-hidden="true"></span>{{ $currentYear }} overview</span>
+    </header>
 
-    <div class="cbed-card dashboard-stat-card management-summary-card p-5">
-        <div class="flex items-center justify-between">
-            <div>
-                <p class="text-sm font-medium text-slate-500">Cooperatives</p>
-                <h3 class="mt-3 text-3xl font-bold text-slate-800">{{ number_format($counts['cooperatives'] ?? 0) }}</h3>
-                <p class="mt-2 text-xs text-slate-400">Partner organizations</p>
-            </div>
-            <div class="dashboard-stat-icon flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 text-xl text-violet-600">
-                <i class="fa-solid fa-people-group"></i>
-            </div>
-        </div>
-    </div>
-
-    <div class="cbed-card dashboard-stat-card management-summary-card p-5">
-        <div class="flex items-center justify-between">
-            <div>
-                <p class="text-sm font-medium text-slate-500">Total Carabaos</p>
-                <h3 class="mt-3 text-3xl font-bold text-slate-800">{{ number_format($animalSummary['animals'] ?? 0) }}</h3>
-                <p class="mt-2 text-xs text-slate-400">Animal inventory</p>
-            </div>
-            <div class="dashboard-stat-icon flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-xl text-emerald-600">
-                <i class="fa-solid fa-cow"></i>
-            </div>
-        </div>
-    </div>
-
-    <div class="cbed-card dashboard-stat-card management-summary-card p-5">
-        <div class="flex items-center justify-between">
-            <div>
-                <p class="text-sm font-medium text-slate-500">Milk Production</p>
-                <h3 class="mt-3 text-3xl font-bold text-slate-800">{{ number_format($milkTotal ?? 0, 1) }} L</h3>
-                <p class="mt-2 text-xs text-slate-400">Recorded production in {{ $milkYear }}</p>
-            </div>
-            <div class="dashboard-stat-icon flex h-12 w-12 items-center justify-center rounded-xl bg-orange-50 text-xl text-orange-600">
-                <i class="fa-solid fa-droplet"></i>
-            </div>
-        </div>
-    </div>
-
-</div>
-
-<section class="dashboard-status-section mb-7">
-    <div class="mb-3"><h2 class="text-lg font-bold text-slate-800">Animal status summary</h2><p class="text-sm text-slate-500">Current inventory classifications and animal counts</p></div>
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7">
-        @foreach([
-            'live' => ['Live', 'border-emerald-200 bg-emerald-50', 'text-emerald-700'],
-            'dead' => ['Dead', 'border-rose-200 bg-rose-50', 'text-rose-700'],
-            'pregnant' => ['Pregnant', 'border-violet-200 bg-violet-50', 'text-violet-700'],
-            'breedable' => ['Breedable', 'border-indigo-200 bg-indigo-50', 'text-indigo-700'],
-            'lactating' => ['Lactating', 'border-sky-200 bg-sky-50', 'text-sky-700'],
-            'dry' => ['Cow Dry', 'border-amber-200 bg-amber-50', 'text-amber-700'],
-            'parity_1' => ['Parity 1+', 'border-indigo-200 bg-indigo-50', 'text-indigo-700'],
-        ] as $key => [$label, $cardColor, $textColor])
-            <div class="cbed-card dashboard-status-card border {{ $cardColor }} p-4"><p class="text-xs font-medium {{ $textColor }}">{{ $label }}</p><p class="mt-2 text-2xl font-bold {{ $textColor }}">{{ number_format(($key === 'parity_1' ? ($animalSummary['parity_1'] + $animalSummary['parity_2'] + $animalSummary['parity_3'] + $animalSummary['parity_4_plus']) : ($animalSummary[$key] ?? 0))) }}</p></div>
-        @endforeach
-    </div>
-    <div class="mt-3 flex flex-wrap gap-2 text-xs">@foreach(['parity_0' => 'Parity 0', 'parity_1' => 'Parity 1', 'parity_2' => 'Parity 2', 'parity_3' => 'Parity 3', 'parity_4_plus' => 'Parity 4+'] as $key => $label)<span class="rounded-full bg-white px-3 py-2 text-slate-600 shadow-sm">{{ $label }}: <b>{{ number_format($animalSummary[$key] ?? 0) }}</b></span>@endforeach</div>
-</section>
-
-<section class="dashboard-status-section mb-7">
-    <div class="mb-3">
-        <h2 class="text-lg font-bold text-slate-800">Animal classification breakdown</h2>
-        <p class="text-sm text-slate-500">Counts for every classification recorded in the animal inventory</p>
-    </div>
-    @if (count($classificationSummary))
-        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7">
-            @foreach ($classificationSummary as $classification)
-                <div class="cbed-card dashboard-status-card border border-slate-200 bg-white p-4">
-                    <dt class="break-words text-xs font-medium text-slate-600">{{ $classification->classification }}</dt>
-                    <dd class="mt-2 text-2xl font-bold tabular-nums text-slate-800">{{ number_format($classification->total) }}</dd>
+    <section class="dash-kpis" aria-label="Key performance indicators">
+        @foreach ($kpis as [$label, $value, $description, $icon, $decimals, $suffix])
+            <article class="dash-card dash-kpi">
+                <div class="flex items-center justify-between gap-2">
+                    <h2>{{ $label }}</h2><i class="fa-solid {{ $icon }}" aria-hidden="true"></i>
                 </div>
+                <p class="dash-kpi-value">
+                    <span class="sr-only">{{ number_format($value, $decimals).$suffix }}</span>
+                    <span data-count="{{ $value }}" data-decimals="{{ $decimals }}" aria-hidden="true">{{ number_format($value, $decimals) }}</span><span class="dash-kpi-unit" aria-hidden="true">{{ $suffix }}</span>
+                </p>
+                <p class="dash-muted">{{ $description }}</p>
+            </article>
+        @endforeach
+    </section>
+
+    <section class="dash-card dash-status" aria-labelledby="status-title">
+        <h2 id="status-title">Animal status summary</h2>
+        <dl>
+            @foreach ($statuses as $label => $value)
+                <div><dt>{{ $label }}</dt><dd>{{ number_format($value) }}</dd></div>
             @endforeach
         </dl>
-    @else
-        <p class="cbed-card border border-slate-200 bg-white p-4 text-sm text-slate-500">No classified animals in the inventory.</p>
-    @endif
-</section>
+    </section>
 
-<section class="dashboard-status-section mb-7">
-    <div class="mb-3">
-        <h2 class="text-lg font-bold text-slate-800">Animal summary by province</h2>
-        <p class="text-sm text-slate-500">Live, exited, breedable, pregnant, and lactating animals in each province</p>
-    </div>
-    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table class="min-w-full text-left text-sm">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                    <th class="px-4 py-3 font-semibold">Province</th>
-                    <th class="px-4 py-3 font-semibold text-emerald-700">Live</th>
-                    <th class="px-4 py-3 font-semibold text-rose-700">Dead or Out</th>
-                    <th class="px-4 py-3 font-semibold text-indigo-700">Breedable</th>
-                    <th class="px-4 py-3 font-semibold text-violet-700">Pregnant</th>
-                    <th class="px-4 py-3 font-semibold text-sky-700">Lactating</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                @forelse($provincialSummary as $province)
-                    <tr class="hover:bg-slate-50">
-                        <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-700">{{ $province['province'] }}</td>
-                        <td class="px-4 py-3 font-semibold text-emerald-700">{{ number_format($province['live']) }}</td>
-                        <td class="px-4 py-3 font-semibold text-rose-700">{{ number_format($province['dead_or_out']) }}</td>
-                        <td class="px-4 py-3 font-semibold text-indigo-700">{{ number_format($province['breedable']) }}</td>
-                        <td class="px-4 py-3 font-semibold text-violet-700">{{ number_format($province['pregnant']) }}</td>
-                        <td class="px-4 py-3 font-semibold text-sky-700">{{ number_format($province['lactating']) }}</td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="6" class="px-4 py-6 text-center text-slate-500">No animal records to summarize by province.</td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-</section>
-
-<!-- Overview and quick actions -->
-<div class="grid grid-cols-1 gap-5 xl:grid-cols-3">
-
-    <section id="dashboard-milk-production" class="cbed-card dashboard-panel overflow-hidden rounded-xl border p-6 xl:col-span-2">
-        <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h2 class="font-bold text-slate-800">Milk Production</h2>
-                <p class="mt-1 text-xs text-slate-500">Annual milk yield by cooperative</p>
+    <div class="dash-charts-primary">
+        <section id="dashboard-milk-production" class="dash-card dash-panel" aria-labelledby="milk-trend-title">
+            <div class="dash-panel-heading">
+                <div><h2 id="milk-trend-title">Milk production</h2><p class="dash-muted">Monthly recorded volume in liters</p></div>
+                <form method="get" action="{{ url()->current() }}#dashboard-milk-production" data-auto-filters>
+                    <label class="dash-filter">
+                        <span>Year</span>
+                        <select name="milk_year">
+                            @foreach ($milkYears as $year)
+                                <option value="{{ $year }}" @selected($year === $milkYear)>{{ $year }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <noscript><button class="dash-button" type="submit">Apply</button></noscript>
+                </form>
             </div>
-            <form method="get" action="{{ url()->current() }}#dashboard-milk-production" data-auto-filters>
-                <label class="flex items-center gap-2 text-sm font-medium text-slate-600">
-                    Year
-                    <select name="milk_year" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
-                        @foreach ($milkYears as $year)
-                            <option value="{{ $year }}" @selected($year === $milkYear)>{{ $year }}</option>
+            @if (count(array_filter($monthlyMilk, fn ($value) => $value !== null)))
+                <div class="dash-chart dash-chart-area"><canvas id="dashboard-milk-chart" role="img" aria-label="Monthly milk production in {{ $milkYear }}" aria-describedby="milk-monthly-data"></canvas></div>
+                <details id="milk-monthly-data" class="dash-chart-data">
+                    <summary>Monthly totals</summary>
+                    <dl>
+                        @foreach ($months as $index => $month)
+                            <div><dt>{{ $month }}</dt><dd>{{ $monthlyMilk[$index] === null ? 'No records' : number_format($monthlyMilk[$index], 2).' L' }}</dd></div>
                         @endforeach
-                    </select>
-                </label>
-            </form>
-        </div>
+                    </dl>
+                </details>
+            @else
+                <p class="dash-empty">No milk production recorded for {{ $milkYear }}.</p>
+            @endif
+            <dl class="dash-quarters" aria-label="Quarterly production">
+                @foreach (array_chunk($monthlyMilk, 3) as $quarter => $values)
+                    <div><dt>Q{{ $quarter + 1 }}</dt><dd>{{ count(array_filter($values, fn ($value) => $value !== null)) ? number_format(array_sum($values), 1).' L' : '—' }}</dd></div>
+                @endforeach
+            </dl>
+        </section>
 
-        <div class="overflow-x-auto rounded-xl border border-slate-200">
-            <table class="min-w-full text-left text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
-                    <tr>
-                        <th scope="col" class="px-4 py-3 font-semibold">Cooperative</th>
-                        <th scope="col" class="whitespace-nowrap px-4 py-3 text-right font-semibold text-blue-700">{{ $milkYear }} Total (L)</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @forelse ($cooperativeMilk as $cooperative)
-                        <tr class="hover:bg-slate-50">
-                            <th scope="row" class="px-4 py-3 font-semibold text-slate-700">{{ $cooperative->cooperative_name ?: 'Cooperative not assigned' }}</th>
-                            <td class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-800">{{ number_format($cooperative->total_liters, 2) }}</td>
+        <section class="dash-card dash-panel" aria-labelledby="pregnancy-title">
+            <div class="dash-panel-heading"><div><h2 id="pregnancy-title">Pregnancy distribution</h2><p class="dash-muted">Share of pregnant animals by recorded breeding method</p></div></div>
+            @if ($pregnantTotal)
+                <div class="dash-donut">
+                    <canvas id="dashboard-pregnancy-chart" role="img" aria-label="Pregnant animals by breeding method" aria-describedby="pregnancy-values"></canvas>
+                    <div class="dash-donut-label" aria-hidden="true"><strong>{{ number_format($pregnantTotal) }}</strong><span>Pregnant animals</span></div>
+                </div>
+                <dl id="pregnancy-values" class="dash-legend">
+                    @foreach ($pregnancy as $label => $value)
+                        <div>
+                            <dt><span class="dash-dot" style="background-color: {{ $pregnancyColors[$loop->index] }}" aria-hidden="true"></span>{{ $label }}</dt>
+                            <dd class="whitespace-nowrap"><span class="dash-muted mr-2">{{ number_format($value) }} animals</span>{{ number_format($value / $pregnantTotal * 100, 1) }}%</dd>
+                        </div>
+                    @endforeach
+                </dl>
+            @else
+                <p class="dash-empty">No pregnant animals to summarize.</p>
+            @endif
+            @if ($liveInventory)
+                <p class="dash-muted mt-3">
+                    Overall pregnancy rate <strong>{{ number_format($pregnantTotal / $liveInventory * 100, 1) }}%</strong>
+                    ({{ number_format($pregnantTotal) }} of {{ number_format($liveInventory) }} live animals).
+                </p>
+            @endif
+        </section>
+    </div>
+
+    <div class="dash-charts-secondary">
+        <section class="dash-card dash-panel" aria-labelledby="parity-title">
+            <div class="dash-panel-heading"><div><h2 id="parity-title">Parity distribution</h2><p class="dash-muted">Animals with a recorded parity</p></div></div>
+            @if (array_sum($parities))
+                <div class="dash-chart dash-chart-bars"><canvas id="dashboard-parity-chart" role="img" aria-label="Animal counts by parity" aria-describedby="parity-values"></canvas></div>
+            @else
+                <p class="dash-empty">No parity recorded in the inventory.</p>
+            @endif
+            <dl id="parity-values" class="dash-parities">
+                @foreach ($parities as $label => $count)
+                    <div><dt>{{ $label }}</dt><dd>{{ number_format($count) }}</dd></div>
+                @endforeach
+            </dl>
+        </section>
+
+        <section class="dash-card dash-panel" aria-labelledby="classification-title">
+            <div class="dash-panel-heading"><div><h2 id="classification-title">Animal classification</h2><p class="dash-muted">Counts by recorded inventory classification</p></div></div>
+            <div class="dash-classification-groups">
+                @foreach ($classifications as $sex => $group)
+                    <section aria-labelledby="classification-{{ $sex }}-title">
+                        <div class="dash-classification-heading">
+                            <h3 id="classification-{{ $sex }}-title">{{ ucfirst($sex) }} Classification</h3>
+                            <strong>{{ number_format(array_sum(array_column($group, 'total'))) }}</strong>
+                        </div>
+                        @if ($group !== [])
+                            <div class="dash-chart dash-chart-classification" style="--classification-height: {{ max(100, count($group) * 30) }}px">
+                                <canvas id="dashboard-classification-{{ $sex }}-chart" role="img" aria-label="{{ ucfirst($sex) }} animal counts by classification"
+                                        aria-describedby="classification-{{ $sex }}-values"></canvas>
+                            </div>
+                            <details id="classification-{{ $sex }}-values" class="dash-chart-data">
+                                <summary>{{ ucfirst($sex) }} classification counts</summary>
+                                <dl>
+                                    @foreach ($group as $classification)
+                                        <div><dt>{{ $classification['classification'] }}</dt><dd>{{ number_format($classification['total']) }}</dd></div>
+                                    @endforeach
+                                </dl>
+                            </details>
+                        @else
+                            <p class="dash-empty">No classified {{ $sex }} animals in the inventory.</p>
+                        @endif
+                    </section>
+                @endforeach
+            </div>
+            @if ($unrecordedClassifications !== [])
+                <details class="dash-chart-data">
+                    <summary>{{ number_format(array_sum(array_column($unrecordedClassifications, 'total'))) }} classified animals with sex unrecorded</summary>
+                    <dl>
+                        @foreach ($unrecordedClassifications as $classification)
+                            <div><dt>{{ $classification['classification'] }}</dt><dd>{{ number_format($classification['total']) }}</dd></div>
+                        @endforeach
+                    </dl>
+                </details>
+            @endif
+        </section>
+    </div>
+
+    <section class="dash-card dash-panel dash-provinces" aria-labelledby="province-title"
+             x-data="{ search: '', column: 'province', descending: false,
+                sort(key) {
+                    this.descending = this.column === key ? !this.descending : key !== 'province';
+                    this.column = key;
+                    const rows = Array.from(this.$refs.provinceRows.querySelectorAll('[data-province]'));
+                    rows.sort((a, b) => {
+                        const first = a.dataset[key], second = b.dataset[key];
+                        const comparison = key === 'province' ? first.localeCompare(second) : Number(first) - Number(second);
+                        return (this.descending ? -comparison : comparison) || a.dataset.province.localeCompare(b.dataset.province);
+                    });
+                    this.$refs.provinceRows.append(...rows);
+                },
+                matches(name) { return name.toLowerCase().includes(this.search.trim().toLowerCase()); },
+                get hasMatches() { return Array.from(this.$refs.provinceRows.querySelectorAll('[data-province]')).some(row => this.matches(row.dataset.province)); }
+             }">
+        <div class="dash-panel-heading">
+            <div><h2 id="province-title">Provincial inventory</h2><p class="dash-muted">Live, exited, breedable, pregnant and lactating animals by province</p></div>
+            <label class="dash-filter"><span class="sr-only">Search provinces</span><input type="search" x-model="search" placeholder="Search provinces"></label>
+        </div>
+        <div class="dash-table-wrap">
+            <table class="dash-table">
+                <thead><tr>
+                    @foreach ($provinceColumns as $key => $label)
+                        @php($dataKey = \Illuminate\Support\Str::camel($key))
+                        <th scope="col" @if ($loop->first) aria-sort="ascending" @endif
+                            :aria-sort="column === '{{ $dataKey }}' ? (descending ? 'descending' : 'ascending') : null">
+                            <button type="button" @click="sort('{{ $dataKey }}')">
+                                {{ $label }}<i class="fa-solid" :class="column === '{{ $dataKey }}' ? (descending ? 'fa-arrow-down' : 'fa-arrow-up') : 'fa-sort'" aria-hidden="true"></i>
+                            </button>
+                        </th>
+                    @endforeach
+                </tr></thead>
+                <tbody x-ref="provinceRows">
+                    @forelse ($provincialSummary as $province)
+                        <tr data-province="{{ $province['province'] }}" data-live="{{ $province['live'] }}" data-dead-or-out="{{ $province['dead_or_out'] }}"
+                            data-breedable="{{ $province['breedable'] }}" data-pregnant="{{ $province['pregnant'] }}" data-lactating="{{ $province['lactating'] }}"
+                            x-show="matches($el.dataset.province)">
+                            <th scope="row">{{ $province['province'] }}</th>
+                            @foreach (array_keys(array_slice($provinceColumns, 1, null, true)) as $key)
+                                <td>{{ number_format($province[$key]) }}</td>
+                            @endforeach
                         </tr>
                     @empty
-                        <tr><td colspan="2" class="px-4 py-8 text-center text-slate-500">No milk production recorded for {{ $milkYear }}.</td></tr>
+                        <tr><td colspan="6" class="dash-table-empty">No animal records to summarize by province.</td></tr>
                     @endforelse
                 </tbody>
             </table>
+            <p x-cloak x-show="search.trim() && !hasMatches" role="status" class="dash-empty">No provinces match your search.</p>
         </div>
     </section>
 
-    <section class="cbed-card dashboard-panel overflow-hidden rounded-xl border p-6">
-        <h2 class="font-bold text-slate-800">Quick Actions</h2>
-        <p class="mt-1 text-xs text-slate-500">Navigate to a management page</p>
-
-        <div class="mt-5 space-y-3">
-
-            <a href="{{ url('/farmers') }}"
-               class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-blue-200 hover:bg-blue-50/60">
-                <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                    <i class="fa-solid fa-user-plus"></i>
-                </span>
-                <span>
-                    <span class="block text-sm font-semibold text-slate-700">Farmer Management</span>
-                    <span class="mt-1 block text-xs text-slate-500">View farmer records</span>
-                </span>
-                <i class="fa-solid fa-chevron-right ml-auto text-xs text-slate-400"></i>
-            </a>
-
-            <a href="{{ url('/cooperatives') }}"
-               class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-violet-200 hover:bg-violet-50/60">
-                <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
-                    <i class="fa-solid fa-people-group"></i>
-                </span>
-                <span>
-                    <span class="block text-sm font-semibold text-slate-700">Cooperatives</span>
-                    <span class="mt-1 block text-xs text-slate-500">Manage organizations</span>
-                </span>
-                <i class="fa-solid fa-chevron-right ml-auto text-xs text-slate-400"></i>
-            </a>
-
-            <a href="{{ route('admin.carabao-inventory') }}"
-               class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-emerald-200 hover:bg-emerald-50/60">
-                <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                    <i class="fa-solid fa-cow"></i>
-                </span>
-                <span>
-                    <span class="block text-sm font-semibold text-slate-700">Carabao Inventory</span>
-                    <span class="mt-1 block text-xs text-slate-500">Manage animal records</span>
-                </span>
-                <i class="fa-solid fa-chevron-right ml-auto text-xs text-slate-400"></i>
-            </a>
-
-            <a href="{{ url('/milk') }}"
-               class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-orange-200 hover:bg-orange-50/60">
-                <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-orange-50 text-orange-600">
-                    <i class="fa-solid fa-droplet"></i>
-                </span>
-                <span>
-                    <span class="block text-sm font-semibold text-slate-700">Milk Production</span>
-                    <span class="mt-1 block text-xs text-slate-500">View production records</span>
-                </span>
-                <i class="fa-solid fa-chevron-right ml-auto text-xs text-slate-400"></i>
-            </a>
-
-        </div>
-    </section>
-
+    <div class="dash-charts-primary">
+        <section class="dash-card dash-panel" aria-labelledby="cooperative-milk-title">
+            <div class="dash-panel-heading"><div><h2 id="cooperative-milk-title">Milk production by cooperative</h2><p class="dash-muted">Annual totals for {{ $milkYear }}</p></div></div>
+            <div class="dash-table-wrap dash-cooperative-table">
+                <table class="dash-table">
+                    <thead><tr><th scope="col">Cooperative</th><th scope="col">{{ $milkYear }} Total (L)</th></tr></thead>
+                    <tbody>
+                        @forelse ($cooperativeMilk as $cooperative)
+                            <tr><th scope="row">{{ $cooperative->cooperative_name ?: 'Cooperative not assigned' }}</th><td>{{ number_format($cooperative->total_liters, 2) }}</td></tr>
+                        @empty
+                            <tr><td colspan="2" class="dash-table-empty">No milk production recorded for {{ $milkYear }}.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section class="dash-card dash-panel" aria-labelledby="quick-actions-title">
+            <div class="dash-panel-heading"><div><h2 id="quick-actions-title">Quick Actions</h2><p class="dash-muted">Navigate to a management page</p></div></div>
+            <div class="dash-quick-actions">
+                @foreach ([
+                    [url('/farmers'), 'Farmer Management', 'View farmer records', 'fa-user-plus'],
+                    [url('/cooperatives'), 'Cooperatives', 'Manage organizations', 'fa-people-group'],
+                    [route('admin.carabao-inventory'), 'Carabao Inventory', 'Manage animal records', 'fa-cow'],
+                    [url('/milk'), 'Milk Production', 'View production records', 'fa-droplet'],
+                ] as [$url, $label, $description, $icon])
+                    <a href="{{ $url }}"><i class="fa-solid {{ $icon }}" aria-hidden="true"></i><span><strong>{{ $label }}</strong><small>{{ $description }}</small></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+                @endforeach
+            </div>
+        </section>
+    </div>
 </div>
 
-</div>
-
-@push('styles')
-<style>
-    [x-cloak]{display:none!important}
-    .management-page { background: radial-gradient(circle at 92% 0%,rgba(11,31,58,.06),transparent 25%),#f5f8fc; }
-    .management-page .management-summary-card,.semen-bull-page .dashboard-stat-card { border-top:4px solid #0b5e8b!important;border-radius:1rem!important;box-shadow:0 5px 18px rgba(15,45,67,.06)!important;transition:transform .16s ease,box-shadow .16s ease; }
-    .management-page .management-summary-card:nth-child(2),.semen-bull-page .dashboard-stat-card:nth-child(2) { border-top-color:#e87523!important; }
-    .management-page .management-summary-card:nth-child(3),.semen-bull-page .dashboard-stat-card:nth-child(3) { border-top-color:#25835b!important; }
-    .management-page .management-summary-card:nth-child(4),.semen-bull-page .dashboard-stat-card:nth-child(4) { border-top-color:#0786a5!important; }
-    .management-page .management-summary-card:hover,.semen-bull-page .dashboard-stat-card:hover { transform:translateY(-3px);box-shadow:0 14px 28px rgba(7,62,99,.13)!important; }
-    .management-page .management-summary-card > div > div:last-child,.semen-bull-page .dashboard-stat-icon { background:linear-gradient(145deg,#082d50,#0b6d9b)!important;color:#fff!important;border-radius:1rem;box-shadow:0 8px 18px rgba(7,62,99,.2); }
-    .management-page .management-summary-card:nth-child(2) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(2) .dashboard-stat-icon { background:linear-gradient(145deg,#a94b0b,#f28a32)!important; }
-    .management-page .management-summary-card:nth-child(3) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(3) .dashboard-stat-icon { background:linear-gradient(145deg,#176342,#38a36f)!important; }
-    .management-page .management-summary-card:nth-child(4) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(4) .dashboard-stat-icon { background:linear-gradient(145deg,#075785,#0798b6)!important; }
-    .management-page .management-summary-card > div > div:last-child [class*="text-"],.semen-bull-page .dashboard-stat-icon [class*="text-"] { color:#fff!important; }
-    .management-page .overflow-hidden.rounded-xl.border,.semen-bull-page .dashboard-panel { border-color:#dce6ed!important;border-radius:1rem!important;box-shadow:0 7px 24px rgba(15,45,67,.06)!important; }
-    .management-page .management-summary-card [class*="text-blue-"],.management-page .management-summary-card [class*="text-emerald-"],.management-page .management-summary-card [class*="text-violet-"] { color:#0b1f3a!important; }
-    .dashboard-status-section h2 { color:#0b1f3a; }
-</style>
-@endpush
-
+<script type="application/json" id="dashboard-chart-data">{!! \Illuminate\Support\Js::encode([
+    'months' => $months, 'milk' => $monthlyMilk, 'pregnancy' => $pregnancy, 'pregnancyColors' => $pregnancyColors, 'parity' => $parities,
+    'classifications' => $classifications,
+]) !!}</script>
+<script defer src="{{ asset('js/chart.umd.min.js') }}"></script>
+<script defer src="{{ asset('js/dashboard.js') }}"></script>
 @endsection

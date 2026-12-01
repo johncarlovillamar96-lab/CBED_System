@@ -6,8 +6,11 @@
 
 @section('content')
 <div x-data="calfDropPage()" x-cloak class="calf-records-page management-page min-w-0 bg-slate-50 text-slate-800">
-    <x-admin-page-header title="Calf Records" description="Review births and manage calf records linked to Carabao Inventory." section="Animal Management">
-        <button type="button" @click="openCalfHistory()" aria-haspopup="dialog" class="inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold shadow-sm"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> View Calf Drop History</button>
+    <x-admin-page-header page="calves" title="Calf Records" description="Review births and manage calf records linked to Carabao Inventory." section="Animal Management">
+        <div class="calf-history-actions flex items-center gap-2">
+            <button type="button" @click="openCalfHistory()" aria-haspopup="dialog" class="inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold shadow-sm"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> View Calf Drop History</button>
+            @include('partials.calf-drop-notifications', ['inline' => true])
+        </div>
         <button type="button" @click="openCooperativeCalfPrint()" aria-haspopup="dialog" :disabled="inventoryLoading || !calfCooperatives.length" class="inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold shadow-sm disabled:opacity-50"><i class="fa-solid fa-print" aria-hidden="true"></i> Print</button>
         <button type="button" @click="exportCSV()" class="inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold shadow-sm"><i class="fa-solid fa-file-export" aria-hidden="true"></i> Export</button>
         <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold shadow-sm"><i class="fa-solid fa-file-import"></i> Import<input type="file" accept=".csv,text/csv" class="hidden" @change="importCSV($event)"></label>
@@ -18,65 +21,6 @@
     <div class="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <template x-for="card in summaryCards" :key="card.title"><div class="cbed-card dashboard-stat-card management-summary-card p-5"><div class="flex items-center justify-between"><div><p class="text-sm font-medium text-slate-500" x-text="card.title"></p><h3 class="mt-3 text-3xl font-bold text-slate-800" x-text="card.value"></h3><p class="mt-2 text-xs text-slate-400" x-text="card.description"></p></div><div class="dashboard-stat-icon flex h-12 w-12 items-center justify-center rounded-xl text-xl"><i :class="card.icon"></i></div></div></div></template>
     </div>
-
-    <section class="dashboard-status-section mb-7" aria-labelledby="calves-by-cooperative-title" x-data="{ showTable: false }">
-        <div class="mb-3">
-            <h2 id="calves-by-cooperative-title" class="text-lg font-bold text-[#0b1f3a]">Calf summary by cooperative and birth year</h2>
-            <p class="text-sm text-slate-500">Live, dead, and transferred female and male calves by cooperative and birth year</p>
-        </div>
-
-        <button type="button" class="mb-3 text-sm font-semibold text-slate-700" x-show="cooperativeBirthYearSummaries.length"
-            aria-controls="calves-by-cooperative-table" :aria-expanded="showTable" @click="showTable = !showTable"
-            x-text="showTable ? 'Hide table' : 'Show table'"></button>
-        <div id="calves-by-cooperative-table" class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm" role="region" aria-label="Calf counts by cooperative and birth year" tabindex="0" x-show="showTable && cooperativeBirthYearSummaries.length">
-            <table class="min-w-full text-left text-sm">
-                <thead class="bg-slate-50 text-slate-800">
-                    <tr>
-                        <th scope="col" class="px-4 py-3">Cooperative</th>
-                        <template x-for="item in birthYearSummary" :key="item.year">
-                            <th scope="col" class="border-l border-slate-100 px-4 py-3 text-center" x-text="item.year"></th>
-                        </template>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 border-t border-slate-100">
-                    <template x-for="group in cooperativeBirthYearSummaries" :key="group.name">
-                        <tr>
-                            <th scope="row" class="px-4 py-3 align-top font-semibold text-slate-800" x-text="group.name"></th>
-                            <template x-for="year in birthYearSummary" :key="year.year">
-                                <td class="min-w-[12rem] border-l border-slate-100 px-4 py-3 align-top" x-data="{ get item() { return group.years[year.year]; } }">
-                                    <template x-if="item">
-                                        <div>
-                                            <dl class="grid grid-cols-[repeat(2,minmax(max-content,1fr))] gap-2 text-sm text-slate-700">
-                                                <div>
-                                                    <dt class="font-medium">Female</dt>
-                                                    <dd class="mt-1 grid gap-y-1 text-xs">
-                                                        <span class="font-semibold text-emerald-700" x-text="'Live - ' + item.female.live"></span>
-                                                        <span class="font-semibold text-rose-700" x-text="'Dead - ' + item.female.dead"></span>
-                                                        <span class="whitespace-nowrap font-semibold text-indigo-700" x-text="'Transferred - ' + item.female.transferred"></span>
-                                                    </dd>
-                                                </div>
-                                                <div>
-                                                    <dt class="font-medium">Male</dt>
-                                                    <dd class="mt-1 grid gap-y-1 text-xs">
-                                                        <span class="font-semibold text-emerald-700" x-text="'Live - ' + item.male.live"></span>
-                                                        <span class="font-semibold text-rose-700" x-text="'Dead - ' + item.male.dead"></span>
-                                                        <span class="whitespace-nowrap font-semibold text-indigo-700" x-text="'Transferred - ' + item.male.transferred"></span>
-                                                    </dd>
-                                                </div>
-                                            </dl>
-                                            <p class="mt-2 text-xs text-slate-500" x-text="'Total records ' + item.count"></p>
-                                        </div>
-                                    </template>
-                                    <span x-show="!item" class="block text-center text-slate-500" aria-label="No records">—</span>
-                                </td>
-                            </template>
-                        </tr>
-                    </template>
-                </tbody>
-            </table>
-        </div>
-        <p x-show="!cooperativeBirthYearSummaries.length" class="text-sm text-slate-500">No matching calf records have a birth date and a cooperative listed in the directory.</p>
-    </section>
 
     {{-- Distribution panels --}}
     <section class="mb-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -239,7 +183,7 @@
                     </div>
                 </div>
                 <p x-show="!birthYearDialogRecords.length" class="px-5 py-6 text-sm text-slate-500">No calf records match the selected filters.</p>
-                <table x-show="birthYearDialogRecords.length" class="calf-records-table w-full text-left text-sm">
+                <table data-table-pagination x-show="birthYearDialogRecords.length" class="calf-records-table w-full text-left text-sm">
                     <thead class="bg-slate-50">
                         <tr>
                             <th scope="col" class="px-4 py-3">Cooperative</th>
@@ -350,8 +294,6 @@
         </div>
     </dialog>
 
-    @include('partials.calf-drop-notifications')
-
     {{-- Directory and filters --}}
     <section class="cbed-card dashboard-panel overflow-hidden rounded-xl border">
         <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="text-lg font-bold text-slate-900">Calf Records</h2><p class="mt-1 text-sm text-slate-500">Search, filter, view, import, export, or add calf records.</p></div><div class="flex flex-wrap items-center gap-2"><span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700"><span x-text="filteredRecords.length"></span> records</span><x-reset-filters x-on:click="resetFilters()" /></div></div>
@@ -392,7 +334,7 @@
                     <tr>
                         <th scope="col">No.</th>
                         <th scope="col">Calf ID</th>
-                        <th scope="col">Mother ID</th>
+                        <th scope="col">Mother Registry Number</th>
                         <th scope="col">Farmer</th>
                         <th scope="col">Province</th>
                         <th scope="col">Cooperative</th>
@@ -419,8 +361,8 @@
     @include('partials.calf-entry-modal')
 
     {{-- View modal --}}
-    <div x-cloak x-show="showView" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"><div @click.outside="showView = false" class="w-full max-w-3xl overflow-hidden rounded-xl bg-white shadow-xl"><div class="flex items-center justify-between border-b border-slate-200 p-5"><div><h3 class="text-lg font-bold">Calf Drop Record Details</h3><p class="mt-1 text-sm text-slate-500">Full calf birth record</p></div><button @click="showView = false" type="button" class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button></div><div class="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3"><template x-for="f in fields" :key="f"><div class="rounded-lg border border-slate-200 p-3"><p class="text-xs text-slate-500" x-text="label(f)"></p><p class="mt-1 break-words font-semibold text-slate-800" x-text="selected && selected[f] != null && selected[f] !== '' ? selected[f] : '-' "></p></div></template></div><div class="flex justify-end border-t border-slate-200 p-4"><button @click="showView = false" type="button" class="rounded-lg bg-[#0b1f3a] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#122b4d]">Close</button></div></div></div>
-    <div x-cloak x-show="showEdit" x-transition.opacity class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-950/60 p-4"><div @click.outside="closeEdit()" class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white shadow-xl"><form @submit.prevent="saveEdit()"><div class="flex items-center justify-between border-b border-slate-200 p-5"><div><h3 class="text-lg font-bold">Edit Calf Record</h3><p class="mt-1 text-sm text-slate-500">Calf ID and linked mother ID are protected from changes.</p></div><button @click="closeEdit()" type="button" class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button></div><div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2"><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Calf ID (locked)</label><input :value="editForm?.calf_id||''" readonly class="form-input bg-slate-100"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500" x-text="editForm.dam_unlinked ? 'Mother ID to link' : 'Mother ID (locked)'"></label><input x-show="editForm.dam_unlinked" x-model="editForm.resolve_dam" :placeholder="editForm.mother_id || 'Enter an inventory Mother ID'" class="form-input"><input x-show="!editForm.dam_unlinked" :value="editForm.mother_id || ''" readonly class="form-input bg-slate-100"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Date of Birth</label><input type="date" x-model="editForm.date_of_birth" :required="!editForm.needs_review" class="form-input"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Sex</label><select x-model="editForm.sex" :required="!editForm.needs_review && editForm.birth_outcome === &quot;Live Birth&quot;" class="form-input"><option value=""></option><option value="Male">Male</option><option value="Female">Female</option></select></div><div x-show="editForm?.source!=='Calf Drop'"><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Breed</label><input x-model="editForm.breed" class="form-input"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Sire / Bull ID</label><input :value="editForm.sire_id" @input="editForm.sire_id = uppercaseSireInput($event.target)" class="form-input"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Animal Status</label><select x-model="editForm.animal_status" class="form-input"><option value="Live">Live</option><option value="Out">Out</option><option value="Dead">Dead</option><option value="Not Applicable">Not Applicable</option></select></div><div x-show="editForm?.source!=='Inventory'"><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Monitored Date</label><input type="date" x-model="editForm.monitored_date" class="form-input"></div><div x-show="editForm?.source!=='Inventory'"><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Birth Outcome</label><select x-model="editForm.birth_outcome" class="form-input"><option value="Live Birth">Live Birth</option><option value="Stillbirth">Stillbirth</option><option value="Abortion">Abortion</option></select></div><div x-show="editForm?.source!=='Inventory'" class="sm:col-span-2"><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Remarks</label><textarea x-model="editForm.remarks" rows="3" class="form-input"></textarea></div></div><div class="flex justify-end gap-2 border-t border-slate-200 p-4"><button @click="closeEdit()" type="button" class="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-semibold">Cancel</button><button type="submit" :disabled="savingEdit" class="cbed-save-button"><span x-text="savingEdit?'Saving&hellip;':'Update Record'"></span></button></div></form></div></div>
+    <div x-cloak x-show="showView" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"><div @click.outside="showView = false" class="w-full max-w-3xl overflow-hidden rounded-xl bg-white shadow-xl"><div class="flex items-center justify-between border-b border-slate-200 p-5"><div><h3 class="text-lg font-bold">Calf Drop Record Details</h3><p class="mt-1 text-sm text-slate-500">Full calf birth record</p></div><button @click="showView = false" type="button" class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button></div><div class="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3"><template x-for="f in fields" :key="f"><div class="rounded-lg border border-slate-200 p-3"><p class="text-xs text-slate-500" x-text="label(f)"></p><p class="mt-1 break-words font-semibold text-slate-800" x-text="displayValue(selected, f) || '-'"></p></div></template></div><div class="flex justify-end border-t border-slate-200 p-4"><button @click="showView = false" type="button" class="rounded-lg bg-[#0b1f3a] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#122b4d]">Close</button></div></div></div>
+    <div x-cloak x-show="showEdit" x-transition.opacity class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-950/60 p-4"><div @click.outside="closeEdit()" class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white shadow-xl"><form @submit.prevent="saveEdit()"><div class="flex items-center justify-between border-b border-slate-200 p-5"><div><h3 class="text-lg font-bold">Edit Calf Record</h3><p class="mt-1 text-sm text-slate-500">Calf ID and linked mother registry number are protected from changes.</p></div><button @click="closeEdit()" type="button" class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button></div><div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2"><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Calf ID (locked)</label><input :value="editForm?.calf_id||''" readonly class="form-input bg-slate-100"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500" x-text="editForm.dam_unlinked ? 'Mother Registry Number to link' : 'Mother Registry Number (locked)'"></label><input x-show="editForm.dam_unlinked" x-model="editForm.resolve_dam" :placeholder="editForm.mother_id || 'Enter an inventory Mother Registry Number'" class="form-input"><input x-show="!editForm.dam_unlinked" :value="editForm.mother_registry_id || ''" readonly class="form-input bg-slate-100"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Date of Birth</label><input type="date" x-model="editForm.date_of_birth" :required="!editForm.needs_review" class="form-input"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Sex</label><select x-model="editForm.sex" :required="!editForm.needs_review && editForm.birth_outcome === &quot;Live Birth&quot;" class="form-input"><option value=""></option><option value="Male">Male</option><option value="Female">Female</option></select></div><div x-show="editForm?.source!=='Calf Drop'"><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Breed</label><input x-model="editForm.breed" class="form-input"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Sire / Bull ID</label><input :value="editForm.sire_id" @input="editForm.sire_id = uppercaseSireInput($event.target)" class="form-input"></div><div><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Animal Status</label><select x-model="editForm.animal_status" class="form-input"><option value="Live">Live</option><option value="Out">Out</option><option value="Dead">Dead</option><option value="Not Applicable">Not Applicable</option></select></div><div x-show="editForm?.source!=='Inventory'"><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Monitored Date</label><input type="date" x-model="editForm.monitored_date" class="form-input"></div><div x-show="editForm?.source!=='Inventory'"><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Birth Outcome</label><select x-model="editForm.birth_outcome" class="form-input"><option value="Live Birth">Live Birth</option><option value="Stillbirth">Stillbirth</option><option value="Abortion">Abortion</option></select></div><div x-show="editForm?.source!=='Inventory'" class="sm:col-span-2"><label class="mb-1 block text-xs font-semibold uppercase text-slate-500">Remarks</label><textarea x-model="editForm.remarks" rows="3" class="form-input"></textarea></div></div><div class="flex justify-end gap-2 border-t border-slate-200 p-4"><button @click="closeEdit()" type="button" class="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-semibold">Cancel</button><button type="submit" :disabled="savingEdit" class="cbed-save-button"><span x-text="savingEdit?'Saving&hellip;':'Update Record'"></span></button></div></form></div></div>
     <dialog x-ref="deleteCalfDialog" aria-labelledby="delete-calf-title" aria-describedby="delete-calf-description"
         @cancel="if(deletingCalf)$event.preventDefault()" class="m-auto max-h-[90vh] w-11/12 max-w-2xl overflow-y-auto rounded-2xl bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-950/60">
         <div class="p-6">
@@ -431,13 +373,13 @@
                 <template x-for="field in fields" :key="field">
                     <div :class="field === 'remarks' ? 'sm:col-span-3' : ''">
                         <dt class="capitalize text-slate-500" x-text="label(field)"></dt>
-                        <dd class="whitespace-pre-wrap break-words font-semibold" x-text="['date_of_birth','monitored_date'].includes(field) ? formatBirthDate(deleteTarget?.[field]) : (deleteTarget?.[field] ?? '') || '—'"></dd>
+                        <dd class="whitespace-pre-wrap break-words font-semibold" x-text="['date_of_birth','monitored_date'].includes(field) ? formatBirthDate(displayValue(deleteTarget, field)) : (displayValue(deleteTarget, field) ?? '') || '—'"></dd>
                     </div>
                 </template>
                 <div x-show="deleteTarget?.birth_weight != null"><dt class="text-slate-500">Birth Weight</dt><dd class="font-semibold" x-text="deleteTarget?.birth_weight"></dd></div>
                 <div x-show="deleteTarget?.source"><dt class="text-slate-500">Source</dt><dd class="font-semibold" x-text="deleteTarget?.source"></dd></div>
             </dl>
-            <p x-show="finalDeleteConfirmation" class="mt-4 break-words rounded-lg bg-slate-50 p-3 text-sm font-semibold" x-text="'Calf ID: ' + (deleteTarget?.calf_id || '—') + ' · Mother ID: ' + (deleteTarget?.mother_id || '—')"></p>
+            <p x-show="finalDeleteConfirmation" class="mt-4 break-words rounded-lg bg-slate-50 p-3 text-sm font-semibold" x-text="'Calf ID: ' + (deleteTarget?.calf_id || '—') + ' · Mother Registry Number: ' + (deleteTarget?.mother_id || '—')"></p>
             <p x-show="deleteCalfError" role="alert" class="mt-3 text-sm text-rose-700" x-text="deleteCalfError"></p>
             <div class="mt-6 flex justify-end gap-2">
                 <button type="button" x-ref="cancelCalfDelete" autofocus @click="$refs.deleteCalfDialog.close()" :disabled="deletingCalf" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50">Cancel</button>
@@ -452,6 +394,11 @@
 
 @push('styles')
 <style>
+    .calf-records-page .cbed-page-header:has(.calf-history-actions details[open]) { overflow: visible; z-index: 10; }
+    @media (max-width: 1023px) {
+        .calf-history-actions details { position: static; }
+        .calf-history-actions details > div { right: 1rem; width: min(calc(100% - 2rem), 28rem); }
+    }
     .calf-records-table { border-collapse: separate; border-spacing: 0; }
     .calf-records-table thead th {
         position: sticky;

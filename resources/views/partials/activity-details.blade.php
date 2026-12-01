@@ -63,7 +63,7 @@
                 @if ($record['before'] !== null && $record['after'] !== null)
                     @php($changes = $activity->changes($record))
                     @if ($changes)
-                    <table class="mt-2 w-full">
+                    <table data-table-pagination class="mt-2 w-full">
                         <thead><tr><th>Field</th><th>Previous</th><th>Updated</th></tr></thead>
                         <tbody>
                             @foreach ($changes as $field => $values)

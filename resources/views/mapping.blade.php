@@ -36,7 +36,7 @@
     }
 }" class="space-y-6">
 
-    <x-admin-page-header title="CBED Mapping" description="View recorded farmer, cooperative, and animal locations.">
+    <x-admin-page-header page="mapping" title="CBED Mapping" description="View recorded farmer, cooperative, and animal locations.">
         @if(auth()->user()->isAdmin())<button @click="showAdd = true"
             class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold shadow-sm">
             <i class="fa-solid fa-plus"></i> Add Record

@@ -11,7 +11,7 @@
     class="min-w-0 bg-slate-50 text-slate-800"
 >
     {{-- HEADER --}}
-    <x-admin-page-header title="Carabao Management" description="Manage animal identification, farmer ownership, cooperative, province, classification, and inventory." section="Animal Management" breadcrumb="Carabaos">
+    <x-admin-page-header page="inventory" title="Carabao Management" description="Manage animal identification, farmer ownership, cooperative, province, classification, and inventory." section="Animal Management" breadcrumb="Carabaos">
         @if(auth()->user()->isAdmin())<button
             type="button"
             @click="downloadImportTemplate()"

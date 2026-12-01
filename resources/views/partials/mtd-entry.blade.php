@@ -38,13 +38,13 @@
                 <button type="button" @click="addRow()" :disabled="rows.length>=100" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Row</button>
             </div>
             <div class="overflow-x-auto rounded-lg border" role="region" aria-label="MTD entry rows" tabindex="0" @scroll="repositionRegistryPicker()">
-                <table class="w-full min-w-[90rem] table-fixed text-left text-sm">
+                <table data-table-pagination class="w-full min-w-[90rem] table-fixed text-left text-sm">
                     <colgroup>
                         <col class="w-12"><col class="w-44"><col class="w-24"><col class="w-24"><col class="w-28">
                         <col span="4" class="w-[6.5rem]"><col class="w-[19rem]"><col class="w-12">
                     </colgroup>
                     <thead class="bg-slate-100 text-xs uppercase text-slate-600"><tr>
-                        @foreach(['No.', 'Animal Registry ID', 'AM / PM', 'Bulk (kg)', 'Bulk Result', 'RF', 'RB', 'LF', 'LB', 'Remarks', 'Remove'] as $heading)<th scope="col" class="px-2 py-3 {{ $loop->last ? 'text-center' : '' }}">@if($loop->last)<span class="sr-only">{{ $heading }}</span>@else{{ $heading }}@endif</th>@endforeach
+                        @foreach(['No.', 'Animal Registry Number', 'AM / PM', 'Bulk (kg)', 'Bulk Result', 'RF', 'RB', 'LF', 'LB', 'Remarks', 'Remove'] as $heading)<th scope="col" class="px-2 py-3 {{ $loop->last ? 'text-center' : '' }}">@if($loop->last)<span class="sr-only">{{ $heading }}</span>@else{{ $heading }}@endif</th>@endforeach
                     </tr></thead>
                     <tbody class="divide-y divide-slate-100">
                         <template x-for="(row, index) in rows" :key="row.key">
@@ -58,14 +58,14 @@
                                         @keydown.escape="if(openPicker==='registry-'+row.key){$event.preventDefault();openPicker='';$el.querySelector('button').focus()}">
                                         <button type="button" :id="'mtd-registry-'+row.key" :disabled="!farmer"
                                             :aria-expanded="openPicker==='registry-'+row.key" :aria-controls="'mtd-registry-options-'+row.key"
-                                            aria-label="Select Animal Registry ID" @click="positionRegistryPicker($el); togglePicker('registry-'+row.key, $el.parentElement)"
+                                            aria-label="Select Animal Registry Number" @click="positionRegistryPicker($el); togglePicker('registry-'+row.key, $el.parentElement)"
                                             class="filter-input flex h-11 items-center justify-between gap-2 text-left disabled:opacity-60">
-                                            <span class="truncate" x-text="availableAnimals(row).find(item=>String(item.id)===String(row.carabao_id))?.name || (!farmer ? 'Select farmer first' : 'Select Registry ID')"></span>
+                                            <span class="truncate" x-text="availableAnimals(row).find(item=>String(item.id)===String(row.carabao_id))?.name || (!farmer ? 'Select farmer first' : 'Select Registry Number')"></span>
                                             <i class="fa-solid fa-chevron-down text-xs text-slate-500" aria-hidden="true"></i>
                                         </button>
                                         <div :id="'mtd-registry-options-'+row.key" x-cloak x-show="openPicker==='registry-'+row.key"
                                             :style="registryPickerPosition" class="fixed z-50 flex flex-col overflow-hidden rounded-lg border bg-white p-2 shadow-lg">
-                                            <input type="search" x-model="query" aria-label="Search Registry ID" placeholder="Search Registry ID"
+                                            <input type="search" x-model="query" aria-label="Search Registry Number" placeholder="Search Registry Number"
                                                 class="filter-input" @keydown.enter.prevent="if(matchingRegistryIds(row).length===1)selectRegistryId(row, matchingRegistryIds(row)[0], $el.closest('.mtd-registry-picker'))">
                                             <ul class="mt-1 min-h-0 overflow-y-auto">
                                                 <template x-for="item in matchingRegistryIds(row)" :key="item.id">

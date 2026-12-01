@@ -103,21 +103,21 @@
                         </div>
                     </template>
                     <div>
-                        <label id="calf-mother-label" :for="(showMatingPicker || monitoringCalf) ? 'calf-mating-mother-id' : 'calf-manual-mother-id'" class="text-sm font-semibold">Mother ID <span class="text-rose-600">*</span></label>
+                        <label id="calf-mother-label" :for="(showMatingPicker || monitoringCalf) ? 'calf-mating-mother-id' : 'calf-manual-mother-id'" class="text-sm font-semibold">Mother Registry Number <span class="text-rose-600">*</span></label>
                         <input id="calf-mating-mother-id" x-show="showMatingPicker || monitoringCalf" :value="motherIdDisplay" readonly class="form-input mt-1">
                         <template x-if="!showMatingPicker && !monitoringCalf">
                             <div class="relative" @click.outside="motherPickerOpen = false" @keydown.escape.stop="if (motherPickerOpen) { motherPickerOpen = false; $refs.motherTrigger.focus(); }">
                                 <div class="relative mt-1">
-                                    <input id="calf-manual-mother-id" :value="motherInput" @input="updateManualMother($event.target.value)" required aria-describedby="manual-dam-mating-warning manual-dam-eligibility-warning" placeholder="Enter Mother ID" class="form-input !pr-12">
+                                    <input id="calf-manual-mother-id" :value="motherInput" @input="updateManualMother($event.target.value)" required aria-describedby="manual-dam-mating-warning manual-dam-eligibility-warning" placeholder="Enter Mother Registry Number" class="form-input !pr-12">
                                     <button type="button" x-ref="motherTrigger" @click="toggleMotherPicker()" :disabled="!manualMothers.length" aria-label="Select mother" aria-controls="calf-mother-picker" :aria-expanded="motherPickerOpen" class="absolute inset-y-0 right-0 rounded-r-lg px-4 text-slate-600 disabled:opacity-50">
                                         <i class="fa-solid fa-chevron-down text-xs" aria-hidden="true"></i>
                                     </button>
                                 </div>
                                 <div id="calf-mother-picker" x-show="motherPickerOpen" class="absolute inset-x-0 z-10 mt-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
-                                    <input type="search" x-ref="motherSearch" x-model="motherQuery" @keydown.enter.prevent="chooseMotherFromSearch()" aria-label="Search Mother ID" placeholder="Search Mother ID or name" class="form-input">
+                                    <input type="search" x-ref="motherSearch" x-model="motherQuery" @keydown.enter.prevent="chooseMotherFromSearch()" aria-label="Search Mother Registry Number" placeholder="Search Mother Registry Number or name" class="form-input">
                                     <ul class="mt-1 max-h-40 overflow-y-auto">
                                         <template x-for="mother in matchingManualMothers" :key="mother.id">
-                                            <li><button type="button" @click="selectManualMother(mother)" class="w-full rounded-md px-2 py-2 text-left hover:bg-sky-50 focus:bg-sky-50" x-text="[mother.animal_id, mother.animal_name].filter(Boolean).join(' — ')"></button></li>
+                                            <li><button type="button" @click="selectManualMother(mother)" class="w-full rounded-md px-2 py-2 text-left hover:bg-sky-50 focus:bg-sky-50" x-text="[mother.registry_number, mother.animal_name].filter(Boolean).join(' — ')"></button></li>
                                         </template>
                                     </ul>
                                     <p x-show="!matchingManualMothers.length" class="px-2 py-2 text-sm text-slate-500">No matching dams.</p>

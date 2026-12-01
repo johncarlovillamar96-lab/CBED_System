@@ -166,7 +166,8 @@
     @include('partials.typography')
 </head>
 
-<body x-data="{ sidebarOpen: false, connected: navigator.onLine }"
+<body class="@yield('workspaceBodyClass')" x-data="{ sidebarOpen: false, sidebarCollapsed: false, connected: navigator.onLine }"
+      :class="{ 'dashboard-sidebar-collapsed': sidebarCollapsed }"
       @keydown.escape.window="sidebarOpen = false"
       @online.window="connected = true" @offline.window="connected = false"
       @cbed-monitoring-connection.window="connected = $event.detail.online">
@@ -191,10 +192,8 @@
         {{-- BRAND --}}
         <button type="button" @click="sidebarOpen = false" aria-label="Close menu"
             class="cbed-mobile-menu-close absolute right-1 top-1 z-10 rounded-lg text-white">×</button>
-        <div class="flex min-h-[4.5rem] shrink-0 items-center gap-3 border-b border-white/10 bg-gradient-to-r from-[#16375a] to-transparent px-4 py-3">
-            <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#ffe09a] bg-[#ffd05b] text-[#0b1f3a] shadow-sm">
-                <i class="fa-solid fa-cow text-lg" aria-hidden="true"></i>
-            </div>
+        <div class="cbed-sidebar-brand flex min-h-[4.5rem] shrink-0 items-center gap-3 border-b border-white/10 bg-gradient-to-r from-[#16375a] to-transparent px-4 py-3">
+            <x-carabao-header-logo />
 
             <div>
                 <p class="text-xl font-extrabold leading-none tracking-wide text-white">CBED</p>
@@ -209,20 +208,27 @@
             <p class="cbed-section-label">Workspace</p>
 
             <a href="{{ url('/dashboard') }}"
-               class="cbed-nav-link {{ request()->is('dashboard') ? 'active' : '' }}">
-                <i class="fa-solid fa-chart-pie"></i>
+               class="cbed-nav-link {{ request()->routeIs('dashboard', 'dashboard.page') ? 'active' : '' }}">
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['dashboard'] }}"></i>
                 <span>Dashboard</span>
             </a>
 
             <a href="{{ url('/farmers') }}"
                class="cbed-nav-link {{ request()->is('farmers*') ? 'active' : '' }}">
-                <i class="fa-solid fa-users"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['farmers'] }}"></i>
                 <span>Farmers</span>
             </a>
 
+            @foreach (\App\Http\Controllers\AgriculturalContactController::DIRECTORIES as $directoryRoute => [$directoryTitle])
+                <a href="{{ route('ui.'.$directoryRoute) }}" class="cbed-nav-link {{ request()->routeIs('ui.'.$directoryRoute, 'ui.'.$directoryRoute.'.*') ? 'active' : '' }}">
+                    <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS[$directoryRoute] }}" aria-hidden="true"></i>
+                    <span>{{ $directoryTitle }}</span>
+                </a>
+            @endforeach
+
             <a href="{{ url('/cooperatives') }}"
                class="cbed-nav-link {{ request()->is('cooperatives*') ? 'active' : '' }}">
-                <i class="fa-solid fa-people-group"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['cooperatives'] }}"></i>
                 <span>Cooperatives</span>
             </a>
 
@@ -230,71 +236,71 @@
 
             <a href="{{ route('admin.carabao-inventory') }}"
                class="cbed-nav-link {{ request()->routeIs('admin.carabao-inventory') ? 'active' : '' }}">
-                <i class="fa-solid fa-cow"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['inventory'] }}"></i>
                 <span>Carabao Inventory</span>
             </a>
 
             <a href="{{ url('/mating') }}"
                class="cbed-nav-link {{ request()->is('mating*') ? 'active' : '' }}">
-                <i class="fa-solid fa-dna"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['mating'] }}"></i>
                 <span>Mating</span>
             </a>
 
             <a href="{{ url('/fhpr') }}" class="cbed-nav-link {{ request()->is('fhpr*') ? 'active' : '' }}">
-                <i class="fa-solid fa-heart-pulse"></i><span>Breeding Summary</span>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['fhpr'] }}"></i><span>Breeding Summary</span>
             </a>
 
             <a href="{{ url('/calves') }}"
                class="cbed-nav-link {{ request()->is('calves*', 'calf-drop*') ? 'active' : '' }}">
-                <i class="fa-solid fa-baby"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['calves'] }}"></i>
                 <span>Calf Drop</span>
             </a>
 
             <a href="{{ url('/health') }}"
                class="cbed-nav-link {{ request()->is('health*') ? 'active' : '' }}">
-                <i class="fa-solid fa-heart-pulse"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['health'] }}"></i>
                 <span>Health &amp; Nutrition</span>
             </a>
 
             <a href="{{ route('ui.bcs') }}"
                class="cbed-nav-link {{ request()->is('bcs*') ? 'active' : '' }}">
-                <i class="fa-solid fa-scale-balanced"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['bcs'] }}"></i>
                 <span>Body Condition Score (BCS)</span>
             </a>
 
             <a href="{{ url('/milk') }}"
                class="cbed-nav-link {{ request()->is('milk*') ? 'active' : '' }}">
-                <i class="fa-solid fa-droplet"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['milk'] }}"></i>
                 <span>Milk Production</span>
             </a>
 
             <a href="{{ url('/meat') }}"
                class="cbed-nav-link {{ request()->is('meat*') ? 'active' : '' }}">
-                <i class="fa-solid fa-drumstick-bite"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['meat'] }}"></i>
                 <span>Meat Production</span>
             </a>
 
             <a href="{{ url('/manure') }}"
                class="cbed-nav-link {{ request()->is('manure*') ? 'active' : '' }}">
-                <i class="fa-solid fa-leaf"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['manure'] }}"></i>
                 <span>Manure-Based Products</span>
             </a>
 
             <a href="{{ url('/mtd') }}"
                class="cbed-nav-link {{ request()->is('mtd*') ? 'active' : '' }}">
-                <i class="fa-solid fa-flask"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['mtd'] }}"></i>
                 <span>Milk Test Day (MTD)</span>
             </a>
 
             <a href="{{ url('/exits') }}"
                class="cbed-nav-link {{ request()->is('exits*') ? 'active' : '' }}">
-                <i class="fa-solid fa-right-from-bracket"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['exits'] }}"></i>
                 <span>Nature of Exit</span>
             </a>
 
             <a href="{{ url('/admin/semen-bulls') }}"
                 class="cbed-nav-link {{ request()->is('admin/semen-bulls*') ? 'active' : '' }}">
-                <i class="fa-solid fa-vials"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['semen-bulls'] }}"></i>
                 <span>Semen Bull</span>
             </a>
 
@@ -303,30 +309,30 @@
 
             <a href="{{ route('ui.monitoring') }}"
                class="cbed-nav-link {{ request()->is('monitoring*') ? 'active' : '' }}">
-                <i class="fa-solid fa-notes-medical"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['monitoring'] }}"></i>
                 <span>Monitoring</span>
             </a>
             <a href="{{ route('ui.activity-logs') }}" class="cbed-nav-link {{ request()->routeIs('ui.activity-logs', 'ui.activity-logs.*') ? 'active' : '' }}">
-                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['activity'] }}" aria-hidden="true"></i>
                 <span>Activity Logs</span>
             </a>
 
             @if(auth()->user()->isAdmin())
             <a href="{{ route('imports.cooperative-workbook.create') }}"
                class="cbed-nav-link {{ request()->is('imports/cooperative-workbook*') ? 'active' : '' }}">
-                <i class="fa-solid fa-file-import"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['workbook-import'] }}"></i>
                 <span>Import Cooperative Excel</span>
             </a>
             <p class="cbed-section-label mt-5">Account</p>
             <a href="{{ route('signup') }}" class="cbed-nav-link {{ request()->routeIs('signup') ? 'active' : '' }}">
-                <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+                <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['accounts'] }}" aria-hidden="true"></i>
                 <span>Accounts</span>
             </a>
             @endif
         </nav>
 
         {{-- SIDEBAR FOOTER --}}
-        <div class="shrink-0 border-t border-white/10 p-3">
+        <div class="cbed-sidebar-footer shrink-0 border-t border-white/10 p-3">
             <div class="flex items-center gap-2 rounded-xl bg-white/5 p-2">
                 <div class="cbed-account-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
                     :class="{ 'is-online': connected }" :title="connected ? 'Online' : 'Offline'">
@@ -375,7 +381,7 @@
         </div>
 
         {{-- PAGE CONTENT --}}
-        <main class="min-w-0 flex-1 px-4 pb-4 sm:px-6 sm:pb-6 lg:px-8 lg:pb-8 {{ request()->routeIs('ui.mating', 'ui.calves') ? 'pt-3' : 'pt-4 sm:pt-6 lg:pt-8' }}">
+        <main class="min-w-0 flex-1 px-4 pb-4 pt-3 sm:px-6 sm:pb-6 lg:px-8 lg:pb-8">
 
             @if (session('login_welcome'))
                 <div x-data="{ visible: true }" x-init="setTimeout(() => visible = false, 2000)" x-show="visible" x-transition.opacity

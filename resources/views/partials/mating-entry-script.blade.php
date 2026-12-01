@@ -179,7 +179,7 @@ function breedingPage(monitoringMode = false){return {
             carabao_id:String(r.carabao_id??''),
             cooperative:c.cooperative_name||c.name||r.cooperative_name||'',
             farmer:fullName||r.farmer_name||f.farmer_name||f.name||'',
-            animal_id:a.animal_id||a.bolus||r.animal_id||r.registry_number||'',
+            animal_id:a.registry_number||r.registry_number||'',
             registry_number:r.registry_number||a.registry_number||'',
             breeding_date:this.dateOnly(r.breeding_date||r.mating_date),
             record_date:this.dateOnly(r.record_date),
@@ -292,9 +292,9 @@ function breedingPage(monitoringMode = false){return {
                     &&(!sex||sex==='f'||sex==='female');
             }).map(a=>({
                 id:String(a.id),
-                animal_id:a.animal_id||a.bolus||'',
+                animal_id:a.registry_number||'',
                 registry_number:a.registry_number||'',
-                label:a.animal_id||a.bolus||('Animal '+a.id)
+                label:a.registry_number||'Registry Number unavailable'
             }));
         }catch(e){
             if (this.selectedCooperative === cooperativeId && String(row.farmer_id) === farmerId) this.msg(e.message,'error');
@@ -957,7 +957,7 @@ function breedingPage(monitoringMode = false){return {
         return ({
             cooperative:'Cooperative',
             farmer:'Farmer',
-            animal_id:'Animal ID',
+            animal_id:'Registry Number',
             breeding_date:'Mating Date',
             mating_type:'Mating Type',
             bull_id:'Bull ID',

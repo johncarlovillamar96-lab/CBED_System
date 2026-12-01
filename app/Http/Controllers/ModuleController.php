@@ -1119,7 +1119,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              $file = fopen('php://output', 'w');
              fwrite($file, "\xEF\xBB\xBF");
              $serviceFields = ['deworming', 'vitamins_minerals', 'vaccination', 'uterine_flushing', 'ear_tagging'];
-             fputcsv($file, ['Monitoring Date', 'Animal Registry ID', 'Tag Number', 'Cooperative Name', 'Breed',
+             fputcsv($file, ['Monitoring Date', 'Animal Registry Number', 'Tag Number', 'Cooperative Name', 'Breed',
                  'Type of Service', 'Dosage (mL)', 'No. of Visits / Monitored', 'No. of Treatments', 'Service Remarks', 'Activity Remarks',
                  'Deworming', 'Vitamins / Mineral Supplements', 'Vaccination', 'Uterine Flushing', 'Ear Tagging',
                  ...array_values(HealthWorksheetMapping::ADDITIONAL_SERVICES)]);

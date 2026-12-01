@@ -17,7 +17,7 @@
 </head>
 <body>
     <button class="print-button" onclick="window.print()">Print Report</button>
-    <h1>Activity and Accomplishment Report</h1>
+    <h1><x-carabao-header-logo :size="48" :badge="true" /> Activity and Accomplishment Report</h1>
     @include('partials.activity-metrics')
     @include('partials.activity-periods', ['printReport' => true])
 

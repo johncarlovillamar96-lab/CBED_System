@@ -15,7 +15,7 @@
      class="management-page cooperative-dashboard min-w-0 bg-slate-50 text-slate-800">
 
     {{-- Header --}}
-    <x-admin-page-header title="Cooperative Management" description="Manage cooperative registration, accreditation, classification, and location records." section="Workspace" breadcrumb="Cooperatives">
+    <x-admin-page-header page="cooperatives" title="Cooperative Management" description="Manage cooperative registration, accreditation, classification, and location records." section="Workspace" breadcrumb="Cooperatives">
         <button type="button" @click="downloadPDFReport()"
             class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">
             <i class="fa-solid fa-file-pdf text-red-600"></i> Download PDF Report
@@ -640,7 +640,7 @@
     {{-- Printable PDF Report: use browser Print > Save as PDF --}}
     <section id="cooperative-pdf-report" x-show="printReport" x-cloak aria-hidden="true">
         <div class="pdf-report-header">
-            <h1>CBED Data System</h1>
+            <h1><x-carabao-header-logo :size="48" :badge="true" /> CBED Data System</h1>
             <h2>Cooperative Management Report</h2>
             <p>Generated: <span x-text="reportGeneratedAt"></span></p>
             <p>Report scope: <span x-text="filteredCooperatives().length"></span> cooperative record(s) matching current filters</p>

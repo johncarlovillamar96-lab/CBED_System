@@ -37,7 +37,8 @@
             <button type="button" @click="sidebarOpen = false" aria-label="Close menu"
                 class="cbed-mobile-menu-close absolute right-2 top-2 rounded-lg text-white">×</button>
 
-            <div class="text-xl font-bold">
+            <div class="flex items-center gap-2 text-xl font-bold">
+                <x-carabao-header-logo :size="56" />
                 CBED Data System
             </div>
 
@@ -83,7 +84,7 @@
 
         </aside>
 
-        <main class="flex-1 min-w-0 p-5 md:p-8">
+        <main class="min-w-0 flex-1 px-5 pb-5 pt-3 md:px-8 md:pb-8">
 
             @if(session('success'))
                 <div class="p-3 mb-4 bg-green-100 text-green-800 rounded">

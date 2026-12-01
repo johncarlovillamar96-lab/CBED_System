@@ -86,7 +86,7 @@
     </nav>
     <main class="container">
         <header class="report-intro">
-            <h1>Monitoring Calendar Report</h1>
+            <h1><x-carabao-header-logo :size="48" :badge="true" /> Monitoring Calendar Report</h1>
             <p>{{ $calendarYear }} &middot; {{ $calendarCooperative ?: 'All cooperatives' }}@if ($reportSearch !== '') &middot; Search: {{ $reportSearch }}@endif</p>
         </header>
         @for ($month = 1; $month <= 12; $month++)

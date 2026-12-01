@@ -8,7 +8,7 @@
 <div x-data="breedingPage()" x-cloak class="mating-dashboard min-w-0 bg-slate-50 text-slate-800">
 
     {{-- PAGE HEADER --}}
-    <x-admin-page-header title="Mating & Pregnancy Monitoring" description="Breeding services, pregnancy checks, and yearly performance at a glance." section="Animal Management" breadcrumb="Mating">
+    <x-admin-page-header page="mating" title="Mating & Pregnancy Monitoring" description="Breeding services, pregnancy checks, and yearly performance at a glance." section="Animal Management" breadcrumb="Mating">
         <button type="button" @click="exportCSV()" class="action-secondary">
             <i class="fa-solid fa-file-export"></i> Export
         </button>
@@ -55,7 +55,7 @@
         <div class="flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h2 class="text-lg font-bold text-[#12345a]">Mating Records</h2>
-                <p class="mt-1 text-sm text-slate-500">Positive records over 300 days leave the active list only when Calf Drop has a matching Mother ID and a calf born after that mating. Earlier calves do not close a later pregnancy.</p>
+                <p class="mt-1 text-sm text-slate-500">Positive records over 300 days leave the active list only when Calf Drop has a matching Mother Registry Number and a calf born after that mating. Earlier calves do not close a later pregnancy.</p>
             </div>
             <div class="flex gap-2">
                 <span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold">
@@ -142,7 +142,7 @@
                         <th scope="col" class="th mating-frozen mating-frozen-no">No.</th>
                         <th scope="col" class="th mating-frozen mating-frozen-cooperative">Cooperative</th>
                         <th scope="col" class="th mating-frozen mating-frozen-farmer">Farmer</th>
-                        <th scope="col" class="th mating-frozen mating-frozen-animal">Animal ID</th>
+                        <th scope="col" class="th mating-frozen mating-frozen-animal">Registry Number</th>
                         <th scope="col" class="th mating-frozen mating-frozen-date">Mating Date</th>
                         <th scope="col" class="th mating-frozen mating-frozen-type">Mating Type</th>
                         <th class="th">Bull ID</th>
@@ -276,11 +276,11 @@
                 </div>
 
                 <div x-show="!editingId" class="overflow-x-auto rounded-xl border">
-                    <table class="w-full min-w-[3500px] text-left text-sm">
+                    <table data-table-pagination class="w-full min-w-[3500px] text-left text-sm">
                         <thead class="bg-slate-100 text-xs uppercase text-slate-600">
                             <tr>
                                 <th class="p-3">Farmer *</th>
-                                <th class="p-3">Animal ID *</th>
+                                <th class="p-3">Registry Number *</th>
                                 <th class="p-3">Mating Date *</th>
                                 <th class="p-3">Mating Type *</th>
                                 <th class="p-3">Bull search (ID or Name)</th>
@@ -320,7 +320,7 @@
                                                 <option :value="a.id" x-text="a.label"></option>
                                             </template>
                                         </select>
-                                        <input x-show="!animalsForFarmer(r).length" x-model.trim="r.animal_id" class="form-input" placeholder="Animal ID">
+                                        <input x-show="!animalsForFarmer(r).length" x-model.trim="r.animal_id" class="form-input" placeholder="Registry Number">
                                     </td>
 
                                     <td class="min-w-40 p-2">
@@ -560,7 +560,7 @@
             <h2 id="delete-mating-title" class="text-lg font-bold">Delete mating record?</h2>
             <p id="delete-mating-description" class="mt-2 text-sm text-slate-600">This permanently deletes the selected mating record.</p>
             <dl class="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-sm">
-                <div><dt class="text-slate-500">Animal ID</dt><dd class="break-words font-semibold" x-text="deleteRecord?.animal_id || '—'"></dd></div>
+                <div><dt class="text-slate-500">Registry Number</dt><dd class="break-words font-semibold" x-text="deleteRecord?.animal_id || '—'"></dd></div>
                 <div><dt class="text-slate-500">Mating date</dt><dd class="font-semibold" x-text="displayDate(deleteRecord?.breeding_date)"></dd></div>
             </dl>
             <p x-show="deleteError" role="alert" class="mt-3 text-sm text-rose-700" x-text="deleteError"></p>

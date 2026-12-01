@@ -3,7 +3,7 @@
 @section('title', 'Activity Logs')
 
 @section('content')
-    <x-admin-page-header title="Activity Logs" description="Review saved transactions and accomplishments.">
+    <x-admin-page-header page="activity" title="Activity Logs" description="Review saved transactions and accomplishments.">
         <a href="{{ route('ui.activity-logs.monitoring') }}"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Monitoring Visits</a>
     </x-admin-page-header>
 

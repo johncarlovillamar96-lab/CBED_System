@@ -16,7 +16,7 @@
             'delete' => ['Delete account', 'fa-trash'],
         ];
     @endphp
-    <x-admin-page-header title="Accounts">
+    <x-admin-page-header page="accounts" title="Accounts">
         <button type="button" id="open-account-signup" aria-haspopup="dialog" aria-controls="account-signup" class="cbed-add-button">
             <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Create Account
         </button>

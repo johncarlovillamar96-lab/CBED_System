@@ -4,6 +4,7 @@
     $isAsyncPager = $isAsyncPager ?? false;
     $filterParams = $filterParams ?? request()->except([$pageParam, $sizeParam]);
     $inPlace = $inPlace ?? false;
+    $jumpToPage = $jumpToPage ?? true;
 @endphp
 <div class="flex flex-col justify-between gap-3 border-t border-slate-200 px-5 py-4 sm:flex-row sm:items-center print:hidden">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -40,7 +41,7 @@
         @if (!empty($jumpToPage) && $paginator->lastPage() > 1)
             <label class="flex items-center gap-2 whitespace-nowrap text-sm">
                 Page
-                <select aria-label="Jump to page" @if ($inPlace) data-page-jump @else onchange="window.location.assign(this.value)" @endif class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-semibold">
+                <select aria-label="Jump to page" @if ($inPlace) data-page-jump @elseif ($isAsyncPager) data-async-page-jump @else onchange="window.location.assign(this.value)" @endif class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-semibold">
                     @for ($number = 1; $number <= $paginator->lastPage(); $number++)
                         <option value="{{ $paginator->url($number) }}" @selected($paginator->currentPage() === $number)>{{ $number }}</option>
                     @endfor
