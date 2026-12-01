@@ -8,11 +8,11 @@
 <div class="inventory-page monitoring-page mating-dashboard min-w-0 bg-slate-50 text-slate-800">
     <div class="pcc-mating-hero mb-7 flex flex-col gap-5 rounded-2xl p-5 text-white shadow-xl sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div class="flex items-center gap-4">
-            <div class="pcc-brand-mark hidden sm:flex" aria-hidden="true"><i class="fa-solid fa-clipboard-check"></i><span><i class="fa-solid fa-cow"></i></span></div>
+            <x-workspace-header-icon page="monitoring" />
             <div>
                 <div class="mb-2 flex flex-wrap items-center gap-2 text-sm text-blue-100"><i class="fa-solid fa-house"></i><span>/</span><span>CBED Data System</span><span>/</span><span>Animal Management</span><span>/</span><b class="text-white">Monitoring</b></div>
                 <h1 class="text-2xl font-bold text-white sm:text-3xl">Animal Monitoring</h1>
-                <p class="mt-1 text-sm text-blue-100">Review animal monitoring records by cooperative, farmer, registry ID, and visit date.</p>
+                <p class="mt-1 text-sm text-blue-100">Review animal monitoring records by cooperative, farmer, registry number, and visit date.</p>
                 <span class="pcc-program-tag"><i class="fa-solid fa-seedling"></i> Animal Management · Monitoring</span>
             </div>
         </div>
@@ -264,6 +264,7 @@
         </div>
         <div id="animal-monitoring-print">
             <header class="monitoring-print-header">
+                <x-carabao-header-logo :size="48" :badge="true" />
                 <p>Department of Agriculture</p><p>Philippine Carabao Center at</p><p>Central Luzon State University</p><p>Science City of Muñoz, Nueva Ecija</p>
                 <h1>ANIMAL MONITORING</h1>
                 <div class="monitoring-print-meta"><span><b>Cooperative/Association:</b> {{ $tableCooperative ?: 'All cooperatives' }}</span><span><b>Province:</b> {{ $tableProvince ?: 'All provinces' }}</span><span><b>Municipality:</b> {{ $tableMunicipality ?: 'All municipalities' }}</span><span><b>Barangay:</b> {{ $tableBarangay ?: 'All barangays' }}</span><span><b>Date:</b> @if($tableDateStart && $tableDateEnd){{ \Carbon\Carbon::parse($tableDateStart)->format('M j, Y') }} – {{ \Carbon\Carbon::parse($tableDateEnd)->format('M j, Y') }}@elseif($tableDateStart){{ \Carbon\Carbon::parse($tableDateStart)->format('F j, Y') }}@elseif($tableDateEnd){{ \Carbon\Carbon::parse($tableDateEnd)->format('F j, Y') }}@else{{ \Carbon\Carbon::parse($gipReportingDate)->format('F j, Y') }}@endif</span></div>
@@ -605,7 +606,7 @@ function farmerMonitoringAnimals(farmerId) {
 }
 
 function monitoringAnimalLabel(animal) {
-    const id = String(animal.registry_number ?? '').trim() || animal.animal_id || 'No registry ID';
+    const id = String(animal.registry_number ?? '').trim() || animal.animal_id || 'No registry number';
     const sex = String(animal.sex ?? '').trim().toLowerCase();
     const label = ['f', 'female'].includes(sex) ? 'Female' : ['m', 'male'].includes(sex) ? 'Male' : 'Unknown sex';
     return `${id} · ${label}`;

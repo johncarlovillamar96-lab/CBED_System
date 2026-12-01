@@ -6,7 +6,7 @@
 
 @section('content')
 <div class="management-page dashboard-page min-w-0 bg-slate-50 text-slate-800">
-    <x-admin-page-header title="Nature of Exit" description="Review cooperative animal exit records and summaries." section="Animal Management" />
+    <x-admin-page-header page="exits" title="Nature of Exit" description="Review cooperative animal exit records and summaries." section="Animal Management" />
 
     <section class="dashboard-status-section mb-7">
         <div class="mb-3">

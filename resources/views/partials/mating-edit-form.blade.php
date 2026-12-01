@@ -14,7 +14,7 @@
                     <label class="text-sm font-medium text-slate-700">Farmer
                         <input readonly :value="r.farmer || farmers.find(f=>String(f.id)===String(r.farmer_id))?.name || ''" class="form-input mt-1 bg-slate-50">
                     </label>
-                    <label class="text-sm font-medium text-slate-700">Animal ID *
+                    <label class="text-sm font-medium text-slate-700">Registry Number *
                         @if($monitoringMating ?? false)
                         <input readonly :value="r.animal_id" class="form-input mt-1 bg-slate-50">
                         @else
@@ -22,7 +22,7 @@
                             <option value="">Select female animal</option>
                             <template x-for="a in animalsForFarmer(r)" :key="a.id"><option :value="a.id" x-text="a.label"></option></template>
                         </select>
-                        <input x-show="!animalsForFarmer(r).length" x-model.trim="r.animal_id" class="form-input mt-1" placeholder="Animal ID">
+                        <input x-show="!animalsForFarmer(r).length" x-model.trim="r.animal_id" class="form-input mt-1" placeholder="Registry Number">
                         @endif
                     </label>
                     <label x-show="!r.pd_only" class="text-sm font-medium text-slate-700">Mating Date *<input type="date" x-model="r.breeding_date" @change="dateChanged(r)" class="form-input mt-1"></label>

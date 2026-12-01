@@ -553,7 +553,7 @@ class MonitoringReportController extends Controller
         abort_unless($record, 404);
         $rows = $this->reportRows((int) $record->id, $record->report_data);
         $columns = [
-            'No.', 'Cooperative', 'Farmer', 'Bolus ID', 'Registry ID', 'Tag No.', 'Animal Name', 'Sex', 'Birthday', 'Breed',
+            'No.', 'Cooperative', 'Farmer', 'Bolus ID', 'Registry Number', 'Tag No.', 'Animal Name', 'Sex', 'Birthday', 'Breed',
             'Body Condition Score (BCS)', 'Availability', 'Reason', 'Monitoring Specification', 'Monitoring Status', 'Monitoring Details', 'Remarks',
         ];
 

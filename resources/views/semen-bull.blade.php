@@ -6,7 +6,7 @@
 @section('content')
 <div x-data="semenBullPage()" x-cloak class="semen-bull-page min-w-0 bg-slate-50 text-slate-800">
     {{-- PAGE HEADER: matching Breeding / Carabao Management UI --}}
-    <x-admin-page-header title="Semen Bull Management" description="Manage semen bull profiles, registration details, and recorded semen usage." section="Animal Management" breadcrumb="Semen Bulls">
+    <x-admin-page-header page="semen-bulls" title="Semen Bull Management" description="Manage semen bull profiles, registration details, and recorded semen usage." section="Animal Management" breadcrumb="Semen Bulls">
         <button type="button" @click="exportXLSX()" class="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-white/20"><i class="fa-solid fa-file-export"></i> Export</button>
         <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-white/20"><i class="fa-solid fa-file-import"></i> Import<input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden" @change="importXLSX($event)"></label>
         @if(auth()->user()->isAdmin())<button type="button" @click="openAdd()" class="cbed-add-button inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold shadow-sm"><i class="fa-solid fa-plus"></i> Add Semen Bull</button>@endif

@@ -8,7 +8,7 @@
     <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
-                <h1 class="text-xl font-bold text-slate-900">Bulk workbook staging</h1>
+                <h1 class="flex items-center gap-3 text-xl font-bold text-slate-900"><x-workspace-header-icon page="workbook-import" :compact="true" /> Bulk workbook staging</h1>
                 <p class="mt-1 max-w-4xl text-sm text-slate-600">Add multiple cooperative workbooks. Files are staged one at a time, checked for duplicate uploads and approved worksheets, then matched by exact workbook cooperative names or codes. Review the preview and confirm before any data is written.</p>
             </div>
         </div>
@@ -169,7 +169,7 @@
 
     <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div class="mb-5">
-            <h1 class="text-xl font-bold text-slate-900">Cooperative worksheet status</h1>
+            <h1 class="flex items-center gap-3 text-xl font-bold text-slate-900"><x-workspace-header-icon page="workbook-import" :compact="true" /> Cooperative worksheet status</h1>
             <p class="mt-1 text-sm text-slate-600">Use Bulk workbook staging above to import worksheets. This table shows the latest import result for each cooperative and worksheet.</p>
         </div>
 

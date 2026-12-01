@@ -4,8 +4,8 @@
                 <form id="health-editor-form" class="space-y-5 p-6" onsubmit="saveHealthActivity(event)">
                     <input type="hidden" id="health-record-id">
                     <div class="grid gap-4 md:grid-cols-2">
-                        <x-monitoring-picker id="health-carabao-id" label="Animal Registry ID">
-                            <option value="" disabled selected>Select an animal registry ID</option>
+                        <x-monitoring-picker id="health-carabao-id" label="Animal Registry Number">
+                            <option value="" disabled selected>Select an animal registry number</option>
                             @foreach(($healthAnimals ?? []) as $animal)
                                 <option value="{{ $animal['id'] }}" data-bolus-id="{{ $animal['bolus_id'] ?? '' }}">{{ $animal['registry_id'] ?: 'N/A' }} &middot; {{ $animal['cooperative_name'] ?: 'No cooperative' }}</option>
                             @endforeach

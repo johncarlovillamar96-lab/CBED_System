@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\AgriculturalContactController;
 use App\Http\Controllers\AnimalExitController;
 use App\Http\Controllers\AthenaController;
 use App\Http\Controllers\DashboardController;
@@ -66,6 +67,24 @@ Route::middleware(['auth', 'workspace'])->post('/admin/cooperatives/import', [Co
 
 // Original CBED_NEW Blade screens
 Route::view('/farmers', 'farmer')->middleware(['auth', 'workspace'])->name('ui.farmers');
+foreach (array_keys(AgriculturalContactController::DIRECTORIES) as $role) {
+    Route::get('/'.$role, [AgriculturalContactController::class, 'index'])
+        ->defaults('role', $role)->middleware(['auth', 'workspace'])->name('ui.'.$role);
+    Route::post('/'.$role, [AgriculturalContactController::class, 'store'])
+        ->defaults('role', $role)->middleware(['auth', 'workspace:admin'])->name('ui.'.$role.'.store');
+}
+Route::get('/private-farmers/{contact}', [AgriculturalContactController::class, 'privateFarmerProfile'])
+    ->whereNumber('contact')->middleware(['auth', 'workspace'])->name('ui.private-farmers.profile');
+Route::post('/private-farmers/{contact}/import', [AgriculturalContactController::class, 'importPrivateFarmerWorkbook'])
+    ->whereNumber('contact')->middleware(['auth', 'workspace:admin'])->name('ui.private-farmers.import');
+Route::match(['post', 'patch', 'delete'], '/private-farmers/{contact}/records/{tab}', [AgriculturalContactController::class, 'storePrivateFarmerRecord'])
+    ->whereNumber('contact')->middleware(['auth', 'workspace:admin'])->name('ui.private-farmers.records.store');
+Route::get('/private-farmers/{contact}/export', [AgriculturalContactController::class, 'exportPrivateFarmerWorkbook'])
+    ->whereNumber('contact')->middleware(['auth', 'workspace'])->name('ui.private-farmers.export');
+Route::redirect('/milk-collectors', '/milk-contacts?contact_role=milk-collectors')
+    ->middleware(['auth', 'workspace'])->name('ui.milk-collectors');
+Route::redirect('/milk-producers', '/milk-contacts?contact_role=milk-producers')
+    ->middleware(['auth', 'workspace'])->name('ui.milk-producers');
 Route::view('/cooperatives', 'cooperative')->middleware(['auth', 'workspace'])->name('ui.cooperatives');
 Route::view('/carabaos', 'carabao')->middleware(['auth', 'workspace'])->name('ui.carabaos');
 Route::get('/mating', [MonitoringReportController::class, 'matingPage'])->middleware(['auth', 'workspace'])->name('ui.mating');
@@ -158,7 +177,8 @@ Route::middleware(['auth', 'workspace'])->get('/admin/calf-drop-api', function (
         ->get([
             'calf.id', 'calf.calf_animal_id', 'calf.sire_id', 'calf.birth_date', 'calf.sex', 'calf.birth_weight',
             'calf.monitoring_date', 'calf.birth_outcome', 'calf.animal_status', 'calf.calf_findings', 'calf.remarks', 'calf.dam_id', 'calf.workbook_details',
-            'dam.animal_id as dam_animal_id', 'dam.animal_name as dam_name', 'dam.breed as dam_breed', 'child.breed as calf_breed',
+            'dam.animal_id as dam_animal_id', 'dam.registry_number as dam_registry_number',
+            'dam.animal_name as dam_name', 'dam.breed as dam_breed', 'child.breed as calf_breed',
             'cooperative.cooperative_name', 'cooperative.province', 'cooperative.municipality', 'cooperative.barangay',
             'farmer.first_name', 'farmer.middle_name', 'farmer.last_name',
         ])
@@ -167,6 +187,7 @@ Route::middleware(['auth', 'workspace'])->get('/admin/calf-drop-api', function (
             $workbookCooperative = trim((string) ($workbook['cooperative'] ?? ''));
             return [
             'id' => $row->id, 'calf_id' => $row->calf_animal_id, 'mother_id' => $row->dam_animal_id ?: ($workbook['dam'] ?? null),
+            'mother_registry_id' => $row->dam_registry_number,
             'needs_review' => $row->workbook_details !== null && (! $row->dam_id || ! $row->birth_date || ! $row->sex),
             'dam_unlinked' => $row->workbook_details !== null && ! $row->dam_id,
             'farmer' => trim(implode(' ', array_filter([$row->first_name, $row->middle_name, $row->last_name]))) ?: ($workbook['farmer'] ?? ''),
@@ -383,11 +404,12 @@ Route::middleware(['auth', 'workspace'])->post('/admin/calf-drop-api', function 
                 ->orWhere('bolus_id', $motherId)
                 ->orWhere('tag_number', $motherId);
         })
+        ->orderByRaw('CASE WHEN registry_number = ? THEN 0 ELSE 1 END', [$motherId])
         ->first();
 
     abort_if(! $mother, 422, $farmerId !== null
-        ? 'Mother ID was not found in the selected farmer’s inventory.'
-        : 'Mother ID was not found in Carabao Inventory.');
+        ? 'Mother Registry Number was not found in the selected farmer’s inventory.'
+        : 'Mother Registry Number was not found in Carabao Inventory.');
 
     if ($farmerId !== null) {
         $mother->days_in_milk = DB::table('fhpr_records')->where('carabao_id', $mother->id)->value('days_in_milk');

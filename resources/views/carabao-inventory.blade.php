@@ -8,7 +8,7 @@
 <div x-data="carabaoInventoryPage()" x-cloak class="inventory-page mating-dashboard min-w-0 bg-slate-50 text-slate-800">
 
     {{-- PAGE HEADER --}}
-    <x-admin-page-header title="CBED Carabao Inventory" description="Encode animal records, review ownership, and track births and breeding status." section="Animal Management" breadcrumb="Inventory">
+    <x-admin-page-header page="inventory" title="CBED Carabao Inventory" description="Encode animal records, review ownership, and track births and breeding status." section="Animal Management" breadcrumb="Inventory">
         <button type="button" @click="exportXLSX()" class="action-secondary">
             <i class="fa-solid fa-file-export"></i> Export
         </button>
@@ -478,7 +478,7 @@
                     @if(auth()->user()->isAdmin())<button type="button" @click="addBulkRow()" class="cbed-add-button rounded-lg border px-3 py-2 text-sm font-semibold"><i class="fa-solid fa-plus mr-1"></i> Add Row</button>@endif
                 </div>
                 <div class="overflow-x-auto rounded-lg border">
-                    <table class="min-w-[1100px] w-full text-sm">
+                    <table data-table-pagination class="min-w-[1100px] w-full text-sm">
                         <thead class="text-left text-xs uppercase">
                             <tr><th class="p-2">Farmer / Recipient</th><th class="p-2">Bolus ID</th><th class="p-2">Registry Number</th><th class="p-2">Tag No.</th><th class="p-2">Sex</th><th class="p-2">Breed</th><th class="p-2">Sire ID</th><th class="p-2">Sire Name</th><th class="p-2">Dam ID</th><th class="p-2">Dam Name</th><th class="p-2">Association / Coop</th><th class="p-2">Municipality</th><th class="p-2">Province</th><th></th></tr>
                         </thead>

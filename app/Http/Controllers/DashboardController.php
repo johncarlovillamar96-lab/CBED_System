@@ -10,6 +10,18 @@ use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
+    private const MALE_CLASSIFICATIONS = ['Male Calf', 'Yearling Bull', 'Junior Bull', 'Senior Bull'];
+    private const FEMALE_CLASSIFICATIONS = [
+        'femalecalf' => 'Female Calf',
+        'yearlingheifer' => 'Yearling Heifer',
+        'heifer' => 'Heifer',
+        'heiferpregnant' => 'Heifer Pregnant',
+        'cowlactating' => 'Cow Lactating',
+        'cowlactatingpregnant' => 'Cow Lactating Pregnant',
+        'cowdry' => 'CowDry',
+        'cowdrypregnant' => 'CowDryPregnant',
+    ];
+
     public function index(Request $request)
     {
         $tables = [
@@ -33,6 +45,7 @@ class DashboardController extends Controller
         $milkYear = $currentYear;
         $milkYears = collect([$currentYear]);
         $cooperativeMilk = collect();
+        $monthlyMilk = array_fill(0, 12, null);
         if (Schema::hasTable('milk_records')) {
             $milkYears = DB::table('milk_records')
                 ->whereNotNull('record_date')
@@ -51,16 +64,21 @@ class DashboardController extends Controller
                 $milkYear = (int) $requestedYear;
             }
 
-            $cooperativeMilk = MilkProductionRecords::query()
+            $milkRecords = MilkProductionRecords::query()
                 ->where('record.record_date', '>=', sprintf('%04d-01-01', $milkYear))
                 ->where('record.record_date', '<', sprintf('%04d-01-01', $milkYear + 1))
-                ->whereNotNull('record.total_liters')
+                ->whereNotNull('record.total_liters');
+            $cooperativeMilk = (clone $milkRecords)
                 ->select('cooperative.cooperative_name')
                 ->selectRaw('SUM(record.total_liters) as total_liters')
                 ->groupBy('cooperative.id', 'cooperative.cooperative_name')
                 ->orderByRaw('CASE WHEN cooperative.id IS NULL THEN 1 ELSE 0 END')
                 ->orderBy('cooperative.cooperative_name')
                 ->get();
+            foreach ($milkRecords->selectRaw('MONTH(record.record_date) as production_month, SUM(record.total_liters) as total_liters')
+                ->groupByRaw('MONTH(record.record_date)')->get() as $month) {
+                $monthlyMilk[(int) $month->production_month - 1] = (float) $month->total_liters;
+            }
         }
         $milkTotal = $cooperativeMilk->sum('total_liters');
 
@@ -71,6 +89,8 @@ class DashboardController extends Controller
         ];
         $classificationSummary = [];
         $provincialSummary = [];
+        $pregnancyMethods = ['AI' => 0, 'NM' => 0, 'Unknown' => 0];
+        $pregnantAnimals = [];
         if (Schema::hasTable('carabaos')) {
             $animalSummary['animals'] = DB::table('carabaos')->count();
             $animalSummary['live'] = DB::table('carabaos')->where('status', 'Live')->count();
@@ -84,18 +104,45 @@ class DashboardController extends Controller
             $animalSummary['parity_4_plus'] = DB::table('carabaos')->where('parity', '>=', 4)->count();
 
             $classificationSummary = DB::table('carabaos')
-                ->get(['classification'])
-                ->map(fn ($animal) => trim((string) $animal->classification))
-                ->reject(fn ($classification) => $classification === '' || strcasecmp($classification, 'Unclassified') === 0)
-                ->groupBy(fn ($classification) => $classification)
-                ->map(fn ($animals, $classification) => (object) [
-                    'classification' => $classification,
-                    'total' => $animals->count(),
-                ])
-                ->sortBy('classification')
-                ->values();
+                ->get(['classification', 'sex'])
+                ->map(function ($animal) {
+                    $animal->classification = trim((string) $animal->classification);
+                    $animal->sex = match (strtolower(trim((string) $animal->sex))) {
+                        'm', 'male' => 'male',
+                        'f', 'female' => 'female',
+                        default => 'unknown',
+                    };
+                    if ($animal->sex === 'male') {
+                        $animal->classification = match (preg_replace('/[^a-z]/', '', strtolower($animal->classification))) {
+                            'malecalf' => 'Male Calf',
+                            'yearlingbull' => 'Yearling Bull',
+                            'juniorbull', 'jrbull' => 'Junior Bull',
+                            'seniorbull', 'srbull' => 'Senior Bull',
+                            default => '',
+                        };
+                    } elseif ($animal->sex === 'female') {
+                        $key = preg_replace('/[^a-z]/', '', strtolower($animal->classification));
+                        $animal->classification = self::FEMALE_CLASSIFICATIONS[$key] ?? $animal->classification;
+                    }
 
-            $animals = InventoryClassification::breedingInventoryQuery()->addSelect('animal.province');
+                    return $animal;
+                })
+                ->reject(fn ($animal) => $animal->classification === '' || strcasecmp($animal->classification, 'Unclassified') === 0)
+                ->groupBy(['sex', 'classification'])
+                ->map(fn ($group) => $group->map(fn ($animals, $classification) => [
+                    'classification' => $classification, 'total' => $animals->count(),
+                ])->sortKeys()->sortByDesc('total')->values()->all());
+            $maleCounts = array_column($classificationSummary->get('male', []), 'total', 'classification');
+            $classificationSummary->put('male', array_map(fn ($label) => [
+                'classification' => $label, 'total' => $maleCounts[$label] ?? 0,
+            ], self::MALE_CLASSIFICATIONS));
+            $femaleCounts = array_column($classificationSummary->get('female', []), 'total', 'classification');
+            $femaleOrder = array_values(self::FEMALE_CLASSIFICATIONS);
+            $classificationSummary->put('female', array_map(fn ($label) => [
+                'classification' => $label, 'total' => $femaleCounts[$label] ?? 0,
+            ], [...$femaleOrder, ...array_values(array_diff(array_keys($femaleCounts), $femaleOrder))]));
+
+            $animals = InventoryClassification::breedingInventoryQuery()->addSelect('animal.id', 'animal.province');
 
             foreach ($animals->get() as $animal) {
                 $province = trim((string) ($animal->province ?? '')) ?: 'Unknown Province';
@@ -123,6 +170,7 @@ class DashboardController extends Controller
                     if ($isPregnant) {
                         $animalSummary['pregnant']++;
                         $provincialSummary[$province]['pregnant']++;
+                    $pregnantAnimals[] = $animal->id;
                     }
 
                     if (InventoryClassification::isLiveBreedableFemale($animal)) {
@@ -139,9 +187,41 @@ class DashboardController extends Controller
             $provincialSummary = array_values($provincialSummary);
         }
 
+        $latestDiagnoses = collect();
+        if ($pregnantAnimals !== [] && Schema::hasTable('mating_records')) {
+            $latestDiagnoses = DB::table('mating_records')
+                ->whereIntegerInRaw('carabao_id', $pregnantAnimals)
+                ->whereNotNull('pregnancy_check_date')
+                ->where('pregnancy_check_date', '<=', now('Asia/Manila')->toDateString())
+                ->orderByDesc('pregnancy_check_date')->orderByDesc('id')
+                ->get(['carabao_id', 'mating_type', 'mating_date', 'pregnancy_check_date', 'pregnancy_result', 'actual_calving_date'])
+                ->unique('carabao_id')->keyBy('carabao_id');
+        }
+        $lastBirths = collect();
+        if ($latestDiagnoses->isNotEmpty() && Schema::hasTable('calves')) {
+            $lastBirths = DB::table('calves')->whereIntegerInRaw('dam_id', $pregnantAnimals)
+                ->selectRaw('dam_id, MAX(birth_date) as latest_birth')->groupBy('dam_id')->pluck('latest_birth', 'dam_id');
+        }
+        foreach ($pregnantAnimals as $animalId) {
+            $diagnosis = $latestDiagnoses->get($animalId);
+            $method = 'Unknown';
+            if ($diagnosis?->mating_date
+                && $diagnosis->mating_date <= $diagnosis->pregnancy_check_date
+                && ! $diagnosis->actual_calving_date
+                && $lastBirths->get($animalId, '') <= $diagnosis->mating_date
+                && in_array(strtolower(trim((string) $diagnosis->pregnancy_result)), ['+', 'positive', 'pregnant', 'p', 'yes'], true)) {
+                $method = match (strtoupper(trim((string) $diagnosis->mating_type))) {
+                    'AI', 'ARTIFICIAL INSEMINATION' => 'AI',
+                    'N', 'NM', 'NS', 'NATURAL', 'NATURAL MATING', 'NATURAL SERVICE' => 'NM',
+                    default => 'Unknown',
+                };
+            }
+            $pregnancyMethods[$method]++;
+        }
+
         return view('dashboard', compact(
             'counts', 'animalSummary', 'classificationSummary', 'provincialSummary',
-            'milkTotal', 'milkYear', 'milkYears', 'cooperativeMilk',
+            'milkTotal', 'milkYear', 'milkYears', 'cooperativeMilk', 'monthlyMilk', 'currentYear', 'pregnancyMethods',
         ));
     }
 }

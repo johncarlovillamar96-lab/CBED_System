@@ -4,7 +4,7 @@
 @section('page-heading', 'Activity Logs')
 
 @section('content')
-    <x-admin-page-header title="Monitoring Visits" section="Activity Logs" description="Track saved monitoring visits and open reports to review or print.">
+    <x-admin-page-header page="activity" title="Monitoring Visits" section="Activity Logs" description="Track saved monitoring visits and open reports to review or print.">
         @if (auth()->user()->isAdmin())
             <a href="{{ route('ui.activity-logs') }}">System activity</a>
         @endif

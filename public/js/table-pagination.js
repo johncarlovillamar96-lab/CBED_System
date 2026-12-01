@@ -12,9 +12,12 @@
         const scrolls = Array.from(parent.classList).some((name) => /^overflow-(?:x-)?auto$/.test(name));
         (scrolls && parent.childElementCount === 1 ? parent : table).after(controls);
 
-        const size = controls.querySelector('select');
+        const size = controls.querySelector('[data-page-size]');
         const range = controls.querySelector('[data-page-range]');
         const number = controls.querySelector('[data-page-number]');
+        const jumpLabel = controls.querySelector('[data-page-jump-label]');
+        const jump = controls.querySelector('[data-page-jump]');
+        const total = controls.querySelector('[data-page-total]');
         const previous = controls.querySelector('[data-prev-page]');
         const next = controls.querySelector('[data-next-page]');
         let page = 1;
@@ -30,6 +33,14 @@
             rows.forEach((row, index) => row.classList.toggle('cbed-row-off-page', index < start || index >= end));
             range.textContent = `Showing ${rows.length ? start + 1 : 0}–${end} of ${rows.length}`;
             number.textContent = `Page ${page} of ${pages}`;
+            jumpLabel.hidden = pages === 1;
+            jumpLabel.style.display = pages === 1 ? 'none' : '';
+            number.hidden = pages > 1;
+            if (jump.options.length !== pages) {
+                jump.replaceChildren(...Array.from({ length: pages }, (_, index) => new Option(index + 1, index + 1)));
+            }
+            jump.value = String(page);
+            total.textContent = pages;
             previous.disabled = page === 1;
             next.disabled = page === pages;
         }
@@ -46,6 +57,7 @@
         }
 
         size.addEventListener('change', () => { page = 1; render(); });
+        jump.addEventListener('change', () => { page = Number(jump.value); render(); });
         previous.addEventListener('click', () => { page--; render(); });
         next.addEventListener('click', () => { page++; render(); });
 

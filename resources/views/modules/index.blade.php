@@ -77,7 +77,7 @@
 <div class="mating-dashboard management-page min-w-0 bg-slate-50 text-slate-800">
 
     {{-- PAGE HEADER --}}
-    <x-admin-page-header :title="$pageTitle" :description="$pageDescription" :section="in_array($module, ['farmers', 'cooperatives'], true) ? 'Workspace' : 'Animal Management'">
+    <x-admin-page-header :page="$module" :title="$pageTitle" :description="$pageDescription" :section="in_array($module, ['farmers', 'cooperatives'], true) ? 'Workspace' : 'Animal Management'">
         <a href="{{ route('modules.export', $module) }}" class="action-secondary">
             <i class="fa-solid fa-file-export"></i> {{ in_array($module, ['health', 'fhpr', 'milk', 'bcs', 'meat', 'manure', 'mtd', 'exits'], true) ? 'Export' : 'Export CSV' }}
         </a>
@@ -296,7 +296,7 @@
             <div class="sm:col-span-2 {{ $detailedSearch ? 'xl:col-span-2' : 'xl:col-span-4' }}">
                 <label for="search" class="filter-label">{{ $detailedSearch && $module !== 'fhpr' ? 'Search Records' : 'Search' }}</label>
                 <input id="search" type="search" name="search" value="{{ $searchValue }}"
-                       class="filter-input" placeholder="{{ match($module) { 'health' => 'Farmer, registry ID, tag, or service', 'bcs', 'mtd' => 'Farmer, cooperative, animal ID, or tag', 'fhpr' => 'Animal, farmer, bull ID/name, technician', 'exits' => 'Farmer, animal, or exit reason', 'milk' => 'Cooperative or farmer name...', 'meat', 'manure' => 'Cooperative name or code', default => 'Search records...' } }}">
+                       class="filter-input" placeholder="{{ match($module) { 'health' => 'Farmer, registry number, tag, or service', 'bcs', 'mtd' => 'Farmer, cooperative, animal ID, or tag', 'fhpr' => 'Animal, farmer, bull ID/name, technician', 'exits' => 'Farmer, animal, or exit reason', 'milk' => 'Cooperative or farmer name...', 'meat', 'manure' => 'Cooperative name or code', default => 'Search records...' } }}">
             </div>
             @if($module === 'health')
                 <div>
@@ -492,14 +492,14 @@
                                     'price_per_kg' => 'Price per Kilogram (₱)',
                                     'milk_traded' => 'Milk Traded (kg)',
                                     'value_total' => 'Value of Total Milk Production (₱)',
-                                    'animal_identifier' => match($module) { 'fhpr' => 'Animal ID', 'mtd', 'exits' => 'Animal', default => 'Registry ID / Animal ID' },
+                                    'animal_identifier' => match($module) { 'fhpr' => 'Animal ID', 'mtd', 'exits' => 'Animal', default => 'Registry Number / Animal ID' },
                                     'reason_of_exit' => 'Reason for Exit',
                                     'entrustment' => 'Type of Entrustment',
                                     'disposed_to' => 'Sold, Transferred, or Disposed To',
                                     'disposal_province' => 'Disposal Province',
                                     'disposal_municipality' => 'Disposal Municipality',
                                     'disposal_barangay' => 'Disposal Barangay',
-                                    'registry_id' => in_array($module, ['health', 'bcs'], true) ? 'Animal Registry ID' : 'Registry ID',
+                                    'registry_id' => in_array($module, ['health', 'bcs'], true) ? 'Animal Registry Number' : 'Registry Number',
                                     'tag_number' => 'Tag Number',
                                     'bolus_number' => 'Bolus Number',
                                     'cooperative_name' => in_array($module,['health','bcs'],true) ? 'Cooperative Name' : 'Cooperative',
@@ -601,7 +601,7 @@
                                                     <div x-show="calves.length" class="p-4">
                                                         <p class="mb-3 text-sm font-medium text-slate-700" x-text="calves.length + (calves.length === 1 ? ' linked calf' : ' linked calves') + ' across all birth dates'"></p>
                                                         <div class="overflow-x-auto rounded-xl border border-slate-200" role="region" aria-label="Linked calf records" tabindex="0">
-                                                            <table class="min-w-full text-left text-sm">
+                                                            <table data-table-pagination class="min-w-full text-left text-sm">
                                                                 <thead class="bg-slate-50 text-xs uppercase text-slate-600">
                                                                     <tr>
                                                                         <th scope="col" class="whitespace-nowrap px-3 py-2.5">Animal ID</th>
@@ -1067,7 +1067,8 @@ if(recordsPanel){
             const page=new DOMParser().parseFromString(html,'text/html').getElementById(recordsPanel.id);
             if(!page)throw new Error('Could not load records.');
             recordsPanel.replaceChildren(...page.childNodes);
-            (recordsPanel.querySelector(focusSelector) || recordsPanel.querySelector('[data-async-page-status]'))?.focus({preventScroll:true});
+            (recordsPanel.querySelector(focusSelector)
+                || recordsPanel.querySelector('[data-async-page-jump], [data-async-page-status]'))?.focus({preventScroll:true});
         }catch(error){
             if(request.signal.aborted)return;
             message.textContent='Could not load records. Please try again.';
@@ -1089,6 +1090,10 @@ if(recordsPanel){
         loadRecordsPage(link.href,'[data-async-page="'+link.dataset.asyncPage+'"]');
     });
     recordsPanel.addEventListener('change',event=>{
+        if(event.target.matches('[data-async-page-jump]')){
+            loadRecordsPage(event.target.value,'[data-async-page-jump]');
+            return;
+        }
         const form=event.target.closest('[data-async-page-size]');
         if(!form)return;
         const url=new URL(form.action);

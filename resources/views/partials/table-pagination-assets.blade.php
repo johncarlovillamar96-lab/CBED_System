@@ -11,7 +11,7 @@
             <p data-page-range class="text-sm text-slate-500" role="status"></p>
             <label class="flex items-center gap-2 text-sm text-slate-500">
                 Rows per page
-                <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm">
+                <select data-page-size class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm">
                     @foreach (\App\Support\TablePagination::SIZES as $option)
                         <option value="{{ $option }}" @selected($option === \App\Support\TablePagination::DEFAULT_SIZE)>{{ $option }}</option>
                     @endforeach
@@ -20,6 +20,11 @@
         </div>
         <div class="flex items-center gap-2">
             <button data-prev-page type="button" class="cbed-page-button">Previous</button>
+            <label data-page-jump-label class="flex items-center gap-2 whitespace-nowrap text-sm" hidden style="display: none">
+                Page
+                <select data-page-jump aria-label="Jump to page" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-semibold"></select>
+                of <b data-page-total></b>
+            </label>
             <span data-page-number class="whitespace-nowrap text-sm"></span>
             <button data-next-page type="button" class="cbed-page-button">Next</button>
         </div>

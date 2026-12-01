@@ -19,7 +19,7 @@
     class="management-page farmer-dashboard min-w-0 bg-slate-50 text-slate-800"
 >
     {{-- HEADER --}}
-    <x-admin-page-header title="Farmer Management" description="Cooperative-linked farmer records" section="Workspace" breadcrumb="Farmers">
+    <x-admin-page-header page="farmers" title="Farmer Management" description="Cooperative-linked farmer records" section="Workspace" breadcrumb="Farmers">
         <button type="button" @click="downloadPDFReport()"
             class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">
             <i class="fa-solid fa-file-pdf text-red-600"></i> Download PDF Report
@@ -308,7 +308,7 @@
 
             {{-- BULK ENTRY TABLE --}}
             <div class="min-h-0 flex-1 overflow-auto">
-                <table class="min-w-[1900px] w-full border-collapse text-left">
+                <table data-table-pagination class="min-w-[1900px] w-full border-collapse text-left">
                     <thead class="sticky top-0 z-10 bg-slate-100 text-xs uppercase tracking-wide text-slate-600">
                         <tr>
                             <th class="w-14 border-b border-slate-200 px-3 py-3 text-center">No.</th>
@@ -2260,7 +2260,7 @@ const registerFarmerPage = () => {
                     </style>
                 </head>
                 <body>
-                    <h1>CBED DATA SYSTEM</h1>
+                    <h1><x-carabao-header-logo :size="48" :badge="true" /> CBED DATA SYSTEM</h1>
                     <h2>Farmer Records (${rows.length})</h2>
 
                     <table>
