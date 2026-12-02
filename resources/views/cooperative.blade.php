@@ -5,6 +5,7 @@
 
 @section('title', 'Cooperative Management | CBED')
 @section('page-heading', 'Cooperative Management')
+@section('workspaceBodyClass', 'dashboard-workspace')
 
 @section('content')
 <div x-data="cooperativePage()" x-cloak
@@ -12,255 +13,171 @@
      data-cooperative-store-url="{{ route('admin.cooperatives.store') }}"
      data-cooperative-update-url="{{ url('/cooperatives') }}"
      data-csrf-token="{{ csrf_token() }}"
-     class="management-page cooperative-dashboard min-w-0 bg-slate-50 text-slate-800">
+     data-import-has-errors="{{ $errors->has('file') ? '1' : '0' }}"
+     class="livestock-dashboard private-farmer-workspace cooperative-dashboard min-w-0">
 
-    {{-- Header --}}
-    <x-admin-page-header page="cooperatives" title="Cooperative Management" description="Manage cooperative registration, accreditation, classification, and location records." section="Workspace" breadcrumb="Cooperatives">
-        <button type="button" @click="downloadPDFReport()"
-            class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">
-            <i class="fa-solid fa-file-pdf text-red-600"></i> Download PDF Report
-        </button>
+    <header class="dash-header">
+        <div>
+            <p class="dash-breadcrumb">Workspace <span aria-hidden="true">/</span> Cooperatives</p>
+            <h1>Cooperative Management</h1>
+        </div>
+        <div class="pf-actions print:hidden">
+            <button type="button" class="dash-button" @click="downloadPDFReport()">
+                <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> PDF Report
+            </button>
+            <a href="{{ route('admin.cooperatives.export') }}" class="dash-button">
+                <i class="fa-solid fa-download" aria-hidden="true"></i> Export Excel
+            </a>
+            @if(auth()->user()->isAdmin())
+                <a href="{{ route('admin.cooperatives.template') }}" class="dash-button">
+                    <i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> Download Template
+                </a>
+                <button type="button" class="dash-button" @click="openImportModal()"
+                        aria-haspopup="dialog" aria-controls="cooperative-import">
+                    <i class="fa-solid fa-upload" aria-hidden="true"></i> Import
+                </button>
+            @endif
+        </div>
+    </header>
 
-        <a href="{{ route('admin.cooperatives.export') }}"
-            class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">
-            <i class="fa-solid fa-file-export"></i> Export
-        </a>
-
-        @if(auth()->user()->isAdmin())<button type="button" @click="showImportModal = true; importFileName = ''"
-            class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">
-            <i class="fa-solid fa-file-import"></i> Import
-        </button>@endif
-        @if(auth()->user()->isAdmin())<a href="{{ route('admin.cooperatives.template') }}" class="action-secondary">
-            <i class="fa-solid fa-download" aria-hidden="true"></i> Downloadable Template
-        </a>@endif
-
-        @if(auth()->user()->isAdmin())<button type="button" @click="openAddModal()"
-            class="cbed-add-button inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold shadow-sm">
-            <i class="fa-solid fa-plus"></i> Add Cooperative
-        </button>@endif
-    </x-admin-page-header>
-
-    {{-- Summary Cards --}}
-    <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section class="dash-kpis" aria-label="Cooperative summary">
         <template x-for="card in summaryCards()" :key="card.label">
-            <div class="management-summary-card rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div class="flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <p class="text-sm font-medium text-slate-500" x-text="card.label"></p>
-                        <p class="mt-2 text-3xl font-bold text-slate-900" x-text="card.value"></p>
-                        <p class="mt-1 text-xs text-slate-500" x-text="card.description"></p>
-                    </div>
-                    <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
-                         :class="card.iconBg">
-                        <i :class="card.icon + ' text-xl ' + card.iconColor"></i>
-                    </div>
+            <article class="dash-card dash-kpi">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 x-text="card.label"></h2>
+                    <i :class="card.icon" aria-hidden="true"></i>
                 </div>
-            </div>
+                <p class="dash-kpi-value" x-text="isLoadingRecords || recordsError ? '—' : formatCount(card.value)"></p>
+                <p class="dash-muted" x-text="card.description"></p>
+            </article>
         </template>
-    </div>
+    </section>
 
-    {{-- Directory --}}
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
+    <section class="dash-card cooperative-directory" aria-labelledby="cooperative-directory-heading">
+        <div class="dash-panel-heading pf-section-heading">
             <div>
-                <h2 class="text-lg font-bold text-slate-900">Cooperative Directory</h2>
-                <p class="mt-1 text-sm text-slate-500">
-                    Search, filter, view, and maintain cooperative registration records.
-                </p>
+                <h2 id="cooperative-directory-heading">Cooperative Directory</h2>
+                <p class="dash-muted" role="status" x-text="isLoadingRecords ? 'Loading cooperatives…' :
+                    recordsError ? 'Records unavailable' : formatCount(filteredCooperatives().length) + ' matching records'"></p>
             </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
-                    <span x-text="filteredCooperatives().length"></span> records
-                </span>
-                <x-reset-filters x-on:click="resetFilters()" />
-            </div>
+            @if(auth()->user()->isAdmin())
+                <button type="button" class="dash-button pf-primary" @click="openAddModal()"
+                        aria-haspopup="dialog" aria-controls="cooperative-entry">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Cooperative
+                </button>
+            @endif
         </div>
 
-        {{-- Filters --}}
-        <div class="grid grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50 p-5 sm:grid-cols-2 xl:grid-cols-5">
-            <div class="xl:col-span-2">
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Search Cooperative
-                </label>
-                <div class="relative">
-                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                    <input type="search" x-model="filters.search" @input="page = 1"
-                        placeholder="Name, CDA number, herd code..."
-                        class="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                </div>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Region
-                </label>
-                <select x-model="filters.region" @change="page = 1; filters.province = ''; filters.municipality = ''"
-                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
-                    <option value="">All Regions</option>
-                    <template x-for="item in availableValues('region')" :key="item">
-                        <option :value="item" x-text="item"></option>
-                    </template>
-                </select>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Province
-                </label>
-                <select x-model="filters.province" @change="page = 1; filters.municipality = ''"
-                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
-                    <option value="">All Provinces</option>
-                    <template x-for="item in availableValues('province')" :key="item">
-                        <option :value="item" x-text="item"></option>
-                    </template>
-                </select>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Year Enrolled
-                </label>
-                <div class="flex items-center gap-2">
-                    <select x-model="filters.year" @change="page = 1"
-                        class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
-                        <option value="">All Years</option>
-                        <template x-for="year in availableYears()" :key="year">
-                            <option :value="year" x-text="year"></option>
-                        </template>
+        <div class="pf-toolbar cooperative-toolbar">
+            <label class="pf-label coop-search">
+                Search cooperatives
+                <input type="search" class="pf-input" x-model="filters.search" @input="page = 1"
+                       placeholder="Cooperative name, herd code or CDA number">
+            </label>
+            @foreach ([
+                'region' => ['Region', "availableValues('region')", 'All regions'],
+                'province' => ['Province', "availableValues('province')", 'All provinces'],
+                'municipality' => ['Municipality', "availableValues('municipality')", 'All municipalities'],
+                'cooperative' => ['Cooperative', null, 'All cooperatives'],
+                'accreditation' => ['Accreditation', "availableValues('accreditation_status')", 'All statuses'],
+                'year' => ['Year enrolled', 'availableYears()', 'All years'],
+            ] as $field => [$label, $options, $placeholder])
+                <label class="pf-label">
+                    {{ $label }}
+                    <select class="pf-input" x-model="filters.{{ $field }}" @change="changeFilter('{{ $field }}')">
+                        <option value="">{{ $placeholder }}</option>
+                        @if ($field === 'cooperative')
+                            <template x-for="coop in cooperatives" :key="coop.db_id">
+                                <option :value="String(coop.db_id)" x-text="coop.id ? coop.name + ' (' + coop.id + ')' : coop.name"></option>
+                            </template>
+                        @else
+                            <template x-for="item in {{ $options }}" :key="item">
+                                <option :value="item" x-text="item"></option>
+                            </template>
+                        @endif
                     </select>
-                    <a href="{{ route('admin.cooperatives.export') }}" title="Download cooperative records as Excel"
-                        class="inline-flex shrink-0 items-center justify-center rounded-lg bg-[#0b1f3a] px-3 py-2.5 text-white hover:bg-[#122b4d]">
-                        <i class="fa-solid fa-file-excel"></i>
-                    </a>
-                </div>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Municipality
                 </label>
-                <select x-model="filters.municipality" @change="page = 1"
-                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
-                    <option value="">All Municipalities</option>
-                    <template x-for="item in availableValues('municipality')" :key="item">
-                        <option :value="item" x-text="item"></option>
-                    </template>
-                </select>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Cooperative Type
-                </label>
-                <select x-model="filters.type" @change="page = 1"
-                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
-                    <option value="">All Types</option>
-                    <template x-for="item in coopTypes" :key="item">
-                        <option :value="item" x-text="item"></option>
-                    </template>
-                </select>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Accreditation
-                </label>
-                <select x-model="filters.accreditation" @change="page = 1"
-                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500">
-                    <option value="">All Statuses</option>
-                    <template x-for="item in accreditationOptions" :key="item">
-                        <option :value="item" x-text="item"></option>
-                    </template>
-                </select>
-            </div>
+            @endforeach
+            <button type="button" class="dash-button pf-clear" @click="resetFilters()"
+                    :disabled="!Object.values(filters).some(Boolean)">Clear Filters</button>
         </div>
 
-        {{-- Compliance completion filters --}}
-        <div class="border-b border-slate-200 bg-white p-5">
-            <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h3 class="font-bold text-slate-800">Compliance Completion Filters</h3>
-                    <p class="mt-1 text-xs text-slate-500">Filter cooperatives by the completion status of each requirement. Filters can be combined.</p>
-                </div>
-                <div class="text-sm text-slate-600">
-                    Matching records: <span class="font-bold text-slate-900" x-text="filteredCooperatives().length"></span>
-                </div>
-            </div>
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <details class="cooperative-compliance">
+            <summary>
+                Compliance filters
+                <span class="dash-muted" x-show="complianceFilters.some(item => filters[item.key])"
+                      x-text="'(' + complianceFilters.filter(item => filters[item.key]).length + ' active)'"></span>
+            </summary>
+            <div class="cooperative-compliance-fields">
                 <template x-for="item in complianceFilters" :key="item.key">
-                    <div>
-                        <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500" x-text="item.label"></label>
-                        <select x-model="filters[item.key]" @change="page = 1"
-                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                    <label class="pf-label">
+                        <span x-text="item.label"></span>
+                        <select class="pf-input" x-model="filters[item.key]" @change="page = 1">
                             <option value="">All</option>
                             <option value="complete">Complete</option>
                             <option value="incomplete">Incomplete</option>
                         </select>
-                    </div>
+                    </label>
                 </template>
             </div>
-        </div>
+        </details>
 
-        {{-- Table --}}
-        <div class="overflow-x-auto">
-            <table class="w-full min-w-[2500px] text-left text-sm">
-                <thead class="bg-slate-100 text-xs uppercase tracking-wider text-slate-600">
+        <div class="pf-table-scroll" tabindex="0" role="region" aria-label="Cooperative records" :aria-busy="isLoadingRecords">
+            <table data-mobile-table-disabled class="pf-table w-full min-w-[120rem] text-left text-sm">
+                <thead>
                     <tr>
-                        <th class="px-5 py-4 font-bold">CDA Registration No.</th>
-                        <th class="px-5 py-4 font-bold">Cooperative / Herd Code</th>
-                        <th class="px-5 py-4 font-bold">Cooperative Name</th>
-                        <th scope="col" class="whitespace-nowrap px-5 py-4 text-center font-bold" title="Registered farmers and farmers linked by the workbook herd assignments">Trustees</th>
-                        <th scope="col" class="whitespace-nowrap px-5 py-4 text-center font-bold" title="Farmers linked to at least one animal in this cooperative’s inventory">Recipients</th>
-                        <th scope="col" class="whitespace-nowrap px-5 py-4 text-center font-bold" title="Animals counted for this cooperative, including recorded exits">Total Animals Released</th>
-                        <th class="px-5 py-4 font-bold">General Accreditation</th>
-                        <th class="px-5 py-4 font-bold">Coop Type</th>
-                        <th class="px-5 py-4 font-bold">Category</th>
-                        <th class="px-5 py-4 font-bold">Region</th>
-                        <th class="px-5 py-4 font-bold">Province</th>
-                        <th class="px-5 py-4 font-bold">Municipality</th>
-                        <th class="px-5 py-4 font-bold">FDA</th>
-                        <th class="px-5 py-4 font-bold">NDA - LTO</th>
-                        <th class="px-5 py-4 font-bold">NCISA</th>
-                        <th class="px-5 py-4 font-bold">PhilGEPS</th>
-                        <th class="px-5 py-4 font-bold">iREB</th>
-                        <th class="px-5 py-4 font-bold">Milk Testing</th>
-                        <th class="px-5 py-4 font-bold">Year Enrolled</th>
-                        <th class="px-5 py-4 text-center font-bold">Actions</th>
+                        @foreach ([
+                            'cda_registration_no' => 'CDA Registration No.', 'id' => 'Cooperative / Herd Code',
+                            'name' => 'Cooperative Name', 'trustee_count' => 'Trustees', 'recipient_count' => 'Recipients',
+                            'animals_released' => 'Total Animals Released', 'accreditation_status' => 'General Accreditation',
+                            'coop_type' => 'Coop Type', 'category' => 'Category', 'region' => 'Region', 'province' => 'Province',
+                            'municipality' => 'Municipality', 'fda_status' => 'FDA', 'nda_lto_status' => 'NDA - LTO',
+                            'ncisa_status' => 'NCISA', 'philgeps_status' => 'PhilGEPS', 'ireb_status' => 'iREB',
+                            'milk_testing_status' => 'Milk Testing', 'year_enrolled' => 'Year Enrolled',
+                        ] as $field => $label)
+                            <th scope="col" @class(['pf-table-heading', 'pf-pinned' => $field === 'name'])
+                                :aria-sort="sortKey === '{{ $field }}' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null"
+                                title="{{ match ($field) {
+                                    'trustee_count' => 'Registered farmers and farmers linked by workbook herd assignments',
+                                    'recipient_count' => 'Farmers linked to at least one animal in this cooperative’s inventory',
+                                    'animals_released' => 'Animals counted for this cooperative, including recorded exits',
+                                    default => $label,
+                                } }}">
+                                <button type="button" class="pf-sort" @click="sortBy('{{ $field }}')">
+                                    {{ $label }}
+                                    <i class="fa-solid" aria-hidden="true"
+                                       :class="sortKey === '{{ $field }}' ? (sortDirection === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down') : 'fa-sort'"></i>
+                                </button>
+                            </th>
+                        @endforeach
+                        <th scope="col" class="pf-table-heading">Actions</th>
                     </tr>
                 </thead>
 
                 <tbody class="divide-y divide-slate-100">
-                    <template x-for="coop in paginatedCooperatives()" :key="coop.id">
+                    <template x-for="coop in paginatedCooperatives()" :key="coop.db_id">
                         <tr class="transition hover:bg-slate-50">
                             <td class="whitespace-nowrap px-5 py-4 text-slate-700"
                                 x-text="coop.cda_registration_no || '—'"></td>
                             <td class="whitespace-nowrap px-5 py-4 font-semibold text-[#0b1f3a]"
                                 x-text="coop.id"></td>
 
-                            <td class="px-5 py-4">
-                                <div class="flex items-center gap-3">
-                                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-800">
-                                        <i class="fa-solid fa-people-group"></i>
-                                    </div>
-                                    <div class="max-w-xs">
-                                        <p class="font-semibold text-slate-800" x-text="coop.name"></p>
-                                        <template x-if="coop.herds?.length">
-                                            <select x-model="coop.selected_herd" :aria-label="'Herd code for '+coop.name"
-                                                class="mt-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs">
-                                                <option value="">All herd codes</option>
-                                                <template x-for="herd in coop.herds" :key="herd.code">
-                                                    <option :value="herd.code" x-text="herd.code"></option>
-                                                </template>
-                                            </select>
+                            <th scope="row" class="pf-pinned px-5 py-4">
+                                <button type="button" class="pf-profile-link text-left font-semibold" @click="viewCooperative(coop)"
+                                        aria-haspopup="dialog" aria-controls="cooperative-details" x-text="coop.name"></button>
+                                <template x-if="coop.herds?.length">
+                                    <select x-model="coop.selected_herd" :aria-label="'Herd code for ' + coop.name" class="pf-input coop-herd-select">
+                                        <option value="">All herd codes</option>
+                                        <template x-for="herd in coop.herds" :key="herd.code">
+                                            <option :value="herd.code" x-text="herd.code"></option>
                                         </template>
-                                    </div>
-                                </div>
-                            </td>
+                                    </select>
+                                </template>
+                            </th>
 
-                            <td class="px-5 py-4 text-center tabular-nums" x-text="cooperativeCount(coop, 'trustee_count')"></td>
-                            <td class="px-5 py-4 text-center tabular-nums" x-text="cooperativeCount(coop, 'recipient_count')"></td>
-                            <td class="px-5 py-4 text-center tabular-nums" x-text="cooperativeCount(coop, 'animals_released')"></td>
+                            <td class="px-5 py-4 text-center font-bold tabular-nums" x-text="cooperativeCount(coop, 'trustee_count')"></td>
+                            <td class="px-5 py-4 text-center font-bold tabular-nums" x-text="cooperativeCount(coop, 'recipient_count')"></td>
+                            <td class="px-5 py-4 text-center font-bold tabular-nums" x-text="cooperativeCount(coop, 'animals_released')"></td>
                             <td class="whitespace-nowrap px-5 py-4">
                                 <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold"
                                     :class="accreditationClass(coop.accreditation_status)"
@@ -291,29 +208,30 @@
                                 x-text="coop.year_enrolled || '—'"></td>
 
                             <td class="whitespace-nowrap px-5 py-4">
-                                <div class="flex items-center justify-center gap-2">
-                                    <button type="button" @click="viewCooperative(coop)"
-                                        title="View details"
-                                        class="cbed-record-action cbed-record-action--view" aria-label="View details">
-                                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
-                                    </button>
-                                    @if(auth()->user()->isAdmin())<button type="button" @click="openEditModal(coop)"
-                                        title="Edit cooperative"
-                                        class="cbed-record-action cbed-record-action--edit" aria-label="Edit cooperative">
-                                        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-                                    </button>@endif
+                                <div class="farmer-row-actions">
+                                    <label class="farmer-row-action-select">
+                                        <span class="sr-only" x-text="'Action for ' + coop.name"></span>
+                                        <select class="dash-button" @change="const action = $event.target.value; $event.target.value = ''; runRowAction(action, coop)">
+                                            <option value="" disabled selected>Choose action</option>
+                                            <option value="view">View details</option>
+                                            @if(auth()->user()->isAdmin())<option value="edit">Edit cooperative</option>@endif
+                                        </select>
+                                        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                                    </label>
                                 </div>
                             </td>
                         </tr>
                     </template>
 
-                    <tr x-show="filteredCooperatives().length === 0">
-                        <td colspan="20" class="px-5 py-16 text-center">
-                            <i class="fa-solid fa-people-group mb-3 text-3xl text-slate-300"></i>
-                            <p class="font-semibold text-slate-700">No cooperatives found</p>
-                            <p class="mt-1 text-sm text-slate-500">
-                                Try changing your search or filters.
-                            </p>
+                    <tr x-show="isLoadingRecords || recordsError">
+                        <td colspan="20" class="px-5 py-12 text-center">
+                            <p class="dash-muted" x-text="isLoadingRecords ? 'Loading cooperative records…' : recordsError"></p>
+                            <button type="button" class="dash-button mt-3" x-show="recordsError && !isLoadingRecords" @click="loadCooperatives()">Retry</button>
+                        </td>
+                    </tr>
+                    <tr x-show="!isLoadingRecords && !recordsError && filteredCooperatives().length === 0">
+                        <td colspan="20" class="px-5 py-12 text-center">
+                            <p class="font-semibold" x-text="cooperatives.length ? 'No cooperatives match your filters.' : 'No cooperative records are available.'"></p>
                         </td>
                     </tr>
                 </tbody>
@@ -321,8 +239,10 @@
         </div>
 
         {{-- Pagination --}}
-        @include('partials.table-pagination', ['count' => 'filteredCooperatives().length', 'page' => 'page', 'size' => 'perPage', 'pages' => 'totalPages()', 'unfilteredCount' => NULL])
-    </div>
+        <div class="cooperative-pagination">
+            @include('partials.table-pagination', ['count' => 'filteredCooperatives().length', 'page' => 'page', 'size' => 'perPage', 'pages' => 'totalPages()'])
+        </div>
+    </section>
 
     {{-- Add / Edit Modal --}}
     <div x-show="showFormModal" x-cloak
@@ -331,12 +251,12 @@
          @click.self="showFormModal = false"
          x-transition.opacity>
 
-        <div class="bg-white rounded-2xl shadow-xl w-full max-w-7xl max-h-[90vh] overflow-y-auto"
-             @click.stop x-transition.scale.origin.center>
+        <div id="cooperative-entry" class="dash-card coop-dialog w-full max-w-7xl"
+             role="dialog" aria-modal="true" aria-labelledby="cooperative-entry-title" @click.stop x-transition.scale.origin.center>
 
             <div class="flex items-center justify-between border-b border-slate-200 px-6 py-5">
                 <div>
-                    <h2 class="text-xl font-bold text-slate-900"
+                    <h2 id="cooperative-entry-title" class="text-xl font-extrabold"
                         x-text="editing ? 'Edit Cooperative' : 'Add Cooperative'"></h2>
                     <p class="mt-1 text-sm text-slate-500">
                         Enter the cooperative's official registration and location information.
@@ -348,7 +268,7 @@
                 </button>
             </div>
 
-            <form @submit.prevent="saveCooperative()">
+            <form class="coop-form" @submit.prevent="saveCooperative()">
                 <div class="max-h-[70vh] overflow-y-auto p-6">
 
                     <div class="mb-5 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-[#0b1f3a]">
@@ -537,13 +457,11 @@
                 </div>
 
                 <div class="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end">
-                    <button type="button" @click="showFormModal = false"
-                        class="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100">
+                    <button type="button" @click="showFormModal = false" class="dash-button">
                         Cancel
                     </button>
-                    <button type="submit"
-                        class="cbed-save-button">
-                        <span x-text="editing ? 'Update Record' : 'Save Record'"></span>
+                    <button type="submit" class="dash-button pf-primary" :disabled="isSaving">
+                        <span x-text="isSaving ? 'Saving…' : editing ? 'Update Record' : 'Save Record'"></span>
                     </button>
                 </div>
             </form>
@@ -557,12 +475,12 @@
          @click.self="showDetailModal = false"
          x-transition.opacity>
 
-        <div class="my-6 w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl"
-             @click.stop x-transition.scale.origin.center>
+        <div id="cooperative-details" class="dash-card coop-dialog w-full max-w-3xl"
+             role="dialog" aria-modal="true" aria-labelledby="cooperative-details-title" @click.stop x-transition.scale.origin.center>
 
             <div class="flex items-center justify-between border-b border-slate-200 px-6 py-5">
                 <div>
-                    <h2 class="text-xl font-bold text-slate-900">Cooperative Details</h2>
+                    <h2 id="cooperative-details-title" class="text-xl font-extrabold">Cooperative Details</h2>
                     <p class="mt-1 text-sm text-slate-500">
                         Official cooperative registration and location information.
                     </p>
@@ -575,9 +493,6 @@
 
             <div class="max-h-[70vh] overflow-y-auto p-6" x-show="selectedCooperative">
                 <div class="mb-6 flex items-center gap-4 rounded-xl bg-slate-50 p-4">
-                    <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-800">
-                        <i class="fa-solid fa-people-group text-2xl"></i>
-                    </div>
                     <div class="min-w-0">
                         <h3 class="text-lg font-bold text-slate-900"
                             x-text="selectedCooperative?.name"></h3>
@@ -589,21 +504,19 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <dl class="pf-details">
                     <template x-for="field in detailFields()" :key="field.label">
                         <div :class="field.wide ? 'sm:col-span-2 lg:col-span-3' : ''">
-                            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500"
-                                x-text="field.label"></p>
-                            <p class="mt-1 break-words font-medium text-slate-800 whitespace-pre-wrap"
-                                x-text="field.value || '—'"></p>
+                            <dt x-text="field.label"></dt>
+                            <dd class="whitespace-pre-wrap" x-text="field.value === '' || field.value == null ? '—' : field.value"></dd>
                         </div>
                     </template>
-                </div>
+                </dl>
             </div>
 
             <div class="flex justify-end border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button type="button" @click="showDetailModal = false"
-                    class="rounded-lg bg-[#0b1f3a] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#122b4d]">
+                    class="dash-button">
                     Close
                 </button>
             </div>
@@ -720,26 +633,26 @@
         </div>
     </section>
 
-    {{-- Footer --}}
-    <div class="mt-6 flex flex-col gap-2 border-t border-slate-200 pt-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-        <p>CBED Data System · Cooperative Management</p>
-        <p>Cooperative records are saved in the database</p>
-    </div>
     <div x-cloak x-show="showImportModal" x-transition.opacity class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" @click.self="showImportModal = false" @keydown.escape.window="showImportModal = false">
-        <section x-show="showImportModal" x-transition class="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="cooperative-import-heading">
+        <section id="cooperative-import" x-show="showImportModal" x-transition class="dash-card coop-dialog w-full max-w-xl p-5 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="cooperative-import-heading">
             <div class="flex items-start justify-between gap-4">
                 <div><h2 id="cooperative-import-heading" class="text-xl font-bold text-slate-900">Import cooperative file</h2><p class="mt-1 text-sm text-slate-500">Select an Excel workbook or CSV, then press Import.</p></div>
                 <button type="button" @click="showImportModal = false" class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button>
             </div>
-            <form method="POST" action="{{ route('admin.cooperatives.import') }}" enctype="multipart/form-data" class="mt-5 space-y-4">
+            <form method="POST" action="{{ route('admin.cooperatives.import') }}" enctype="multipart/form-data" class="mt-5 space-y-4"
+                  @submit="importSubmitting = true" :aria-busy="importSubmitting">
                 @csrf
-                <label for="cooperative_import_file" class="block text-sm font-semibold text-slate-700">Import file</label>
-                <input id="cooperative_import_file" name="file" type="file" accept=".xlsx,.xls,.csv,.txt" required @change="importFileName = $event.target.files[0]?.name || ''" class="block w-full rounded-lg border border-slate-300 p-2.5 text-sm">
+                <label class="pf-file-field" for="cooperative_import_file">Import file
+                    <input id="cooperative_import_file" x-ref="cooperativeImportFile" name="file" type="file" accept=".xlsx,.xls,.csv,.txt" required
+                           @change="importFileName = $event.target.files[0]?.name || ''" class="pf-file">
+                    <span class="dash-muted">Excel or CSV (.xlsx, .xls, .csv, .txt)</span>
+                </label>
                 <p class="text-xs text-slate-500">Required columns: <b>No., Cooperative Name, Province, Municipality, Barangay</b>. Optional: <b>Coop Type</b>.</p>
-                <p x-show="importFileName" x-text="importFileName" class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600"></p>
+                @error('file')<p role="alert" class="text-sm text-rose-700">{{ $message }}</p>@enderror
                 <div class="flex justify-end gap-2 border-t pt-4">
-                    <button type="button" @click="showImportModal = false" class="rounded-lg border px-4 py-2 text-sm font-semibold">Cancel</button>
-                    <button :disabled="!importFileName" class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"><i class="fa-solid fa-file-import mr-1"></i> Import file</button>
+                    <button type="button" @click="showImportModal = false" class="dash-button" :disabled="importSubmitting">Cancel</button>
+                    <button type="submit" class="dash-button pf-primary" :disabled="!importFileName || importSubmitting"
+                            x-text="importSubmitting ? 'Importing…' : 'Import File'">Import File</button>
                 </div>
             </form>
         </section>
@@ -748,6 +661,8 @@
 @endsection
 
 @push('styles')
+<link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ asset('css/private-farmers.css') }}">
 <style>
     [x-cloak] { display: none !important; }
 
@@ -874,37 +789,33 @@
         }
     }
 
-    .management-page { background: radial-gradient(circle at 92% 0%,rgba(11,31,58,.06),transparent 25%),#f5f8fc; }
-    .management-page .management-summary-card { border-color:#dbe4ee;background:#fff;color:#0b1f3a;transition:transform .15s ease,box-shadow .15s ease; }
-    .management-page .management-summary-card:hover { transform:translateY(-2px);box-shadow:0 12px 24px rgba(11,31,58,.12); }
-    .management-page .management-summary-card > div > div:last-child { background:#0b1f3a!important;color:#fff!important;border-radius:.85rem; }
-    .management-page .management-summary-card > div > div:last-child [class*="text-"] { color:#fff!important; }
-    .management-page .management-summary-card [class*="text-blue-"],.management-page .management-summary-card [class*="text-emerald-"],.management-page .management-summary-card [class*="text-violet-"] { color:#0b1f3a!important; }
-    .management-page .overflow-hidden.rounded-xl.border { border-color:#dbe4ee;box-shadow:0 5px 20px rgba(15,23,42,.045); }
-    .management-page table { border-collapse:separate;border-spacing:0; }
-    .management-page table thead th { position:sticky;top:0;z-index:10;background:#0b1f3a!important;color:#fff!important;box-shadow:inset 0 -1px 0 #29486b; }
-    .management-page table tbody tr:nth-child(even) { background:#f2f6fb; }
-    .management-page table tbody tr:hover { background:#e5edf7; }
-    .management-page input:focus,.management-page select:focus,.management-page textarea:focus { border-color:#0b1f3a!important;box-shadow:0 0 0 3px rgba(11,31,58,.13)!important;outline:none; }
-    .management-page .bg-blue-700,.management-page .bg-blue-600,.management-page .bg-\[\#0b1f3a\] { background:#0b1f3a!important;color:#fff!important; }
-    .management-page .text-blue-700,.management-page .text-blue-600,.management-page .text-emerald-700,.management-page .text-violet-600 { color:#0b1f3a!important; }
-    .management-page .bg-blue-50,.management-page .bg-emerald-50,.management-page .bg-violet-50 { background:#f1f5f9!important; }
-    /* PCC-inspired dashboard styling aligned with Mating Attempts */
-    .management-page .management-summary-card,.semen-bull-page .dashboard-stat-card { border-top:4px solid #0b5e8b!important;border-radius:1rem!important;box-shadow:0 5px 18px rgba(15,45,67,.06)!important;transition:transform .16s ease,box-shadow .16s ease; }
-    .management-page .management-summary-card:nth-child(2),.semen-bull-page .dashboard-stat-card:nth-child(2) { border-top-color:#e87523!important; }
-    .management-page .management-summary-card:nth-child(3),.semen-bull-page .dashboard-stat-card:nth-child(3) { border-top-color:#25835b!important; }
-    .management-page .management-summary-card:nth-child(4),.semen-bull-page .dashboard-stat-card:nth-child(4) { border-top-color:#0786a5!important; }
-    .management-page .management-summary-card:hover,.semen-bull-page .dashboard-stat-card:hover { transform:translateY(-3px);box-shadow:0 14px 28px rgba(7,62,99,.13)!important; }
-    .management-page .management-summary-card > div > div:last-child,.semen-bull-page .dashboard-stat-icon { background:linear-gradient(145deg,#082d50,#0b6d9b)!important;color:#fff!important;border-radius:1rem;box-shadow:0 8px 18px rgba(7,62,99,.2); }
-    .management-page .management-summary-card:nth-child(2) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(2) .dashboard-stat-icon { background:linear-gradient(145deg,#a94b0b,#f28a32)!important; }
-    .management-page .management-summary-card:nth-child(3) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(3) .dashboard-stat-icon { background:linear-gradient(145deg,#176342,#38a36f)!important; }
-    .management-page .management-summary-card:nth-child(4) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(4) .dashboard-stat-icon { background:linear-gradient(145deg,#075785,#0798b6)!important; }
-    .management-page .management-summary-card > div > div:last-child [class*="text-"],.semen-bull-page .dashboard-stat-icon [class*="text-"] { color:#fff!important; }
-    .management-page .overflow-hidden.rounded-xl.border,.semen-bull-page .dashboard-panel { border-color:#dce6ed!important;border-radius:1rem!important;box-shadow:0 7px 24px rgba(15,45,67,.06)!important; }
-    .management-page table thead th,.semen-bull-page table thead th { background:#103c60!important;color:#fff!important;box-shadow:inset 0 -3px 0 #e8b22f; }
-    .management-page table tbody tr,.semen-bull-page table tbody tr { transition:background-color .14s ease; }
-    .management-page table tbody tr:hover,.semen-bull-page table tbody tr:hover { background:#f0f8fb!important; }
-    .management-page input:focus,.management-page select:focus,.management-page textarea:focus,.semen-bull-page input:focus,.semen-bull-page select:focus,.semen-bull-page textarea:focus { border-color:#0786a5!important;box-shadow:0 0 0 3px rgba(7,134,165,.14)!important; }</style>
+    .cooperative-directory { container-type: inline-size; }
+    .cooperative-toolbar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+    .coop-search { grid-column: 1 / -1; min-width: 0; }
+    .cooperative-compliance { padding: .7rem var(--pf-padding); border-bottom: 1px solid var(--dash-border); }
+    .cooperative-compliance summary { width: fit-content; cursor: pointer; color: var(--dash-navy); font-size: .85rem; font-weight: 700; }
+    .cooperative-compliance-fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: .7rem;
+        padding-block: .65rem .2rem;
+    }
+    .cooperative-dashboard .pf-table-scroll { scrollbar-gutter: stable; }
+    .cooperative-dashboard .pf-table td { padding-block: .75rem; }
+    .cooperative-dashboard .pf-table tbody .pf-pinned { min-width: 10rem; }
+    .coop-herd-select { min-height: 1.9rem; padding: .2rem .4rem; font-size: .75rem; }
+    .cooperative-pagination b { color: var(--dash-navy); font-variant-numeric: tabular-nums; }
+    .cooperative-pagination select { border-color: var(--dash-border); }
+    .coop-dialog { max-height: 92dvh; overflow: auto; box-shadow: 0 18px 52px #0b1f3a30; }
+    .coop-dialog :is(h2, h3) { color: var(--dash-navy); }
+    .coop-form :is(input, select, textarea) { border-color: var(--dash-border); }
+    .coop-form :is(input, select, textarea):focus { border-color: var(--dash-navy); }
+    @container (min-width: 64rem) {
+        .cooperative-toolbar { grid-template-columns: minmax(11rem, 1.65fr) repeat(6, minmax(0, 1fr)) auto; gap: .5rem; }
+        .coop-search { grid-column: auto; }
+        .cooperative-toolbar .pf-input { font-size: .8rem; padding-inline: .45rem; }
+    }
+</style>
 @endpush
 
 
@@ -950,7 +861,7 @@ document.addEventListener('alpine:init', () => {
             province: '',
             municipality: '',
             year: '',
-            type: '',
+            cooperative: '',
             accreditation: '',
             fda_status: '',
             nda_lto_status: '',
@@ -971,11 +882,14 @@ document.addEventListener('alpine:init', () => {
 
         page: 1,
         perPage: 15,
+        sortKey: 'name',
+        sortDirection: 'asc',
 
         showFormModal: false,
         showDetailModal: false,
         showImportModal: false,
         importFileName: '',
+        importSubmitting: false,
         printReport: false,
         reportGeneratedAt: '',
         editing: false,
@@ -990,6 +904,7 @@ document.addEventListener('alpine:init', () => {
 
         isSaving: false,
         isLoadingRecords: false,
+        recordsError: '',
         selectedCooperative: null,
         form: {},
 
@@ -1330,6 +1245,7 @@ document.addEventListener('alpine:init', () => {
                 this.$root.dataset.cooperativeUpdateUrl;
 
             this.cooperatives = [];
+            this.showImportModal = this.$root.dataset.importHasErrors === '1';
             this.resetForm();
 
             this.loadRegionIIILocations();
@@ -1337,12 +1253,33 @@ document.addEventListener('alpine:init', () => {
         },
 
         cooperativeCount(coop, key) {
+            return this.formatCount(this.cooperativeCountValue(coop, key));
+        },
+
+        cooperativeCountValue(coop, key) {
             const herd = coop.herds?.find(herd => herd.code === coop.selected_herd);
-            return Number((herd ?? coop)[key] ?? 0).toLocaleString();
+            return Number((herd ?? coop)[key] ?? 0);
+        },
+
+        formatCount(value) {
+            return Number(value).toLocaleString();
+        },
+
+        openImportModal() {
+            this.importFileName = '';
+            this.importSubmitting = false;
+            this.$refs.cooperativeImportFile.value = '';
+            this.showImportModal = true;
+        },
+
+        runRowAction(action, coop) {
+            if (action === 'view') this.viewCooperative(coop);
+            if (action === 'edit') this.openEditModal(coop);
         },
 
         async loadCooperatives() {
             this.isLoadingRecords = true;
+            this.recordsError = '';
 
             try {
                 const response = await fetch(this.apiUrls.index, {
@@ -1396,18 +1333,14 @@ document.addEventListener('alpine:init', () => {
                     barangay: row.barangay ?? '',
                     year_enrolled: row.year_enrolled ?? ''
                 }));
+                this.page = Math.min(this.page, this.totalPages());
             } catch (error) {
                 console.error(
                     'Unable to load cooperative records:',
                     error
                 );
 
-                this.notify(
-                    error.message ||
-                    'Unable to load cooperative records from the database.',
-                    'error'
-                );
-
+                this.recordsError = error.message || 'Unable to load cooperative records from the database.';
                 this.cooperatives = [];
             } finally {
                 this.isLoadingRecords = false;
@@ -1486,9 +1419,7 @@ document.addEventListener('alpine:init', () => {
                     label: 'Total Cooperatives',
                     value: records.length,
                     description: 'Matching filtered records',
-                    icon: 'fa-solid fa-people-group',
-                    iconBg: 'bg-blue-50',
-                    iconColor: 'text-blue-700'
+                    icon: 'fa-solid fa-people-group'
                 },
                 {
                     label: 'Provinces Covered',
@@ -1496,9 +1427,7 @@ document.addEventListener('alpine:init', () => {
                         records.map(c => c.province).filter(Boolean)
                     ).size,
                     description: 'Provinces in filtered results',
-                    icon: 'fa-solid fa-map-location-dot',
-                    iconBg: 'bg-emerald-50',
-                    iconColor: 'text-emerald-700'
+                    icon: 'fa-solid fa-map-location-dot'
                 },
                 {
                     label: 'Municipalities',
@@ -1506,9 +1435,7 @@ document.addEventListener('alpine:init', () => {
                         records.map(c => c.municipality).filter(Boolean)
                     ).size,
                     description: 'Municipalities in filtered results',
-                    icon: 'fa-solid fa-location-dot',
-                    iconBg: 'bg-indigo-50',
-                    iconColor: 'text-indigo-700'
+                    icon: 'fa-solid fa-location-dot'
                 },
                 {
                     label: 'Accredited',
@@ -1516,9 +1443,7 @@ document.addEventListener('alpine:init', () => {
                         c => c.accreditation_status === 'Accredited'
                     ).length,
                     description: 'Accredited filtered records',
-                    icon: 'fa-solid fa-certificate',
-                    iconBg: 'bg-amber-50',
-                    iconColor: 'text-amber-700'
+                    icon: 'fa-solid fa-certificate'
                 }
             ];
         },
@@ -1554,6 +1479,7 @@ document.addEventListener('alpine:init', () => {
             return this.cooperatives.filter(c => {
                 const matchesSearch = !search || [
                     c.id,
+                    ...(c.herds ?? []).map(herd => herd.code),
                     c.cda_registration_no,
                     c.name,
                     c.accreditation_status,
@@ -1584,8 +1510,8 @@ document.addEventListener('alpine:init', () => {
                     && (!this.filters.year ||
                         String(c.year_enrolled) ===
                         String(this.filters.year))
-                    && (!this.filters.type ||
-                        c.coop_type === this.filters.type)
+                    && (!this.filters.cooperative ||
+                        String(c.db_id) === this.filters.cooperative)
                     && (!this.filters.accreditation ||
                         c.accreditation_status ===
                         this.filters.accreditation)
@@ -1613,7 +1539,35 @@ document.addEventListener('alpine:init', () => {
                         c.milk_testing_status,
                         this.filters.milk_testing_status
                     );
+            }).sort((a, b) => this.compareCooperatives(a, b));
+        },
+
+        compareCooperatives(a, b) {
+            const key = this.sortKey;
+            const isCount = ['trustee_count', 'recipient_count', 'animals_released'].includes(key);
+            const left = isCount ? this.cooperativeCountValue(a, key) : a[key];
+            const right = isCount ? this.cooperativeCountValue(b, key) : b[key];
+            const leftEmpty = left == null || left === '';
+            const rightEmpty = right == null || right === '';
+            if (leftEmpty !== rightEmpty) return Number(leftEmpty) - Number(rightEmpty);
+            const order = isCount ? left - right : String(left ?? '').localeCompare(String(right ?? ''), 'en', {
+                numeric: true, sensitivity: 'base'
             });
+            return order * (this.sortDirection === 'asc' ? 1 : -1)
+                || String(a.name).localeCompare(String(b.name), 'en')
+                || Number(a.db_id) - Number(b.db_id);
+        },
+
+        sortBy(key) {
+            this.sortDirection = this.sortKey === key && this.sortDirection === 'asc' ? 'desc' : 'asc';
+            this.sortKey = key;
+            this.page = 1;
+        },
+
+        changeFilter(field) {
+            if (field === 'region') this.filters.province = '';
+            if (field === 'region' || field === 'province') this.filters.municipality = '';
+            this.page = 1;
         },
 
         paginatedCooperatives() {
@@ -1659,7 +1613,7 @@ document.addEventListener('alpine:init', () => {
 
             return [
                 ...new Set(records.map(c => c[field]).filter(Boolean))
-            ].sort((a, b) => a.localeCompare(b, 'en'));
+            ].sort((a, b) => String(a).localeCompare(String(b), 'en'));
         },
 
         availableYears() {
@@ -1679,7 +1633,7 @@ document.addEventListener('alpine:init', () => {
                 province: '',
                 municipality: '',
                 year: '',
-                type: '',
+                cooperative: '',
                 accreditation: '',
                 fda_status: '',
                 nda_lto_status: '',

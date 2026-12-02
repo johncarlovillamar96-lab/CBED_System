@@ -32,9 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
             AuthenticateSession::class,
             \App\Http\Middleware\RecordActivity::class,
         ]);
-        $middleware->redirectUsersTo(fn (\Illuminate\Http\Request $request) => route(
-            $request->user()->role === \App\Models\User::TECHNICIAN ? 'ui.monitoring' : 'dashboard'
-        ));
+        $middleware->redirectUsersTo(fn () => route('dashboard.page'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

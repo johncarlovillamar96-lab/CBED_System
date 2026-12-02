@@ -2,85 +2,123 @@
 @section('title', 'Private Farmer Profile | CBED')
 @section('page-heading', 'Private Farmer Profile')
 @section('inlineCalfDropNotifications', '1')
+@section('workspaceBodyClass', 'dashboard-workspace')
+
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/private-farmers.css') }}">
+@endpush
 
 @section('content')
     @php
         $worksheetUrl = [
             'contact' => $farmer->id, 'tab' => $tab,
-            'sheet' => request()->integer('sheet'), 'per_page' => $records->perPage(),
+            'sheet' => $sheetIndex, 'per_page' => $records->perPage(),
         ];
+        $tableUrl = $worksheetUrl + ['q' => $search, 'column' => $searchColumn, 'sort' => $sort, 'direction' => $direction];
+        $returnUrl = route('ui.private-farmers.profile', $tableUrl + ['page' => $records->currentPage()]).'#private-worksheet';
         $editing = $selectedRow !== null && $mode === 'edit';
         $recordAction = route('ui.private-farmers.records.store', ['contact' => $farmer->id, 'tab' => $tab]);
-    @endphp
-    <x-admin-page-header page="private-farmers" :title="$farmer->name" section="Private Farmers" breadcrumb="Profile">
-        <a href="{{ route('ui.private-farmers') }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Private Farmers</a>
-        @if ($hasWorkbook)
-            <a href="{{ route('ui.private-farmers.export', $farmer->id) }}"><i class="fa-solid fa-file-export" aria-hidden="true"></i> Export Workbook</a>
-        @endif
-        @if (auth()->user()->isAdmin())
-            <button type="button" onclick="document.getElementById('private-workbook-import').showModal()" aria-haspopup="dialog"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Import Workbook</button>
-        @endif
-    </x-admin-page-header>
+        $ageColumn = $tab === 'inventory'
+            ? array_search('age (mo.)', array_map(fn ($label) => strtolower(trim((string) $label)), $sheet['headers'] ?? []), true)
+            : false;
+        $displayRecordValue = static function ($field, $value) use ($ageColumn) {
+            if ($field !== $ageColumn || !is_numeric($value) || !is_finite((float) $value) || $value < 0) {
+                return $value ?? '—';
+            }
+            $months = (int) $value;
+            $years = intdiv($months, 12);
+            $remainingMonths = $months % 12;
+            if ($years === 0) {
+                return $remainingMonths.' mo';
+            }
 
-    @if (session('success'))
-        <p role="status" class="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{{ session('success') }}</p>
-    @endif
+            return $years.($years === 1 ? ' yr' : ' yrs').($remainingMonths ? ' '.$remainingMonths.' mo' : '');
+        };
+    @endphp
+<div class="livestock-dashboard private-farmer-workspace">
+    <header class="dash-header">
+        <div class="min-w-0">
+            <p class="dash-breadcrumb"><a class="pf-profile-link" href="{{ route('ui.private-farmers') }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Private Farmers</a></p>
+            <h1>{{ $farmer->name }}</h1>
+        </div>
+        <div class="pf-actions print:hidden">
+            @if ($hasWorkbook)
+                <a class="dash-button" href="{{ route('ui.private-farmers.export', $farmer->id) }}"><i class="fa-solid fa-download" aria-hidden="true"></i> Export Workbook</a>
+            @endif
+            @if (auth()->user()->isAdmin())
+                <button type="button" class="dash-button pf-primary" onclick="document.getElementById('private-workbook-import').showModal()" aria-haspopup="dialog" aria-controls="private-workbook-import">
+                    <i class="fa-solid fa-upload" aria-hidden="true"></i> Import Workbook
+                </button>
+            @endif
+        </div>
+    </header>
+
     @if (auth()->user()->isAdmin())
         <dialog id="private-workbook-import" aria-labelledby="private-workbook-title"
-                class="m-auto w-[94vw] max-w-lg rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60"
+                class="pf-dialog m-auto w-[94vw] max-w-lg p-0"
                 @error('file') x-data x-init="$el.showModal()" @enderror>
-            <form method="post" enctype="multipart/form-data" action="{{ route('ui.private-farmers.import', $farmer->id) }}">
+            <form method="post" enctype="multipart/form-data" action="{{ route('ui.private-farmers.import', $farmer->id) }}"
+                  x-data="{ importing: false }" @submit="importing = true" :aria-busy="importing">
                 @csrf
                 <div class="flex items-center justify-between border-b p-5">
                     <h2 id="private-workbook-title" class="text-lg font-bold">Import Workbook</h2>
                     <button type="button" class="cbed-close-button" onclick="this.closest('dialog').close()" aria-label="Close">&times;</button>
                 </div>
                 <div class="space-y-3 p-5">
-                    <p class="text-sm text-slate-600">Select the Excel workbook for herd {{ $farmer->herd_code }}. Importing replaces this profile's previous workbook data.</p>
-                    <label class="block text-sm font-semibold">Excel workbook
-                        <input type="file" name="file" accept=".xlsx,.xlsm" required class="mt-2 block w-full text-sm">
+                    <p class="pf-import-note">Importing a workbook replaces this profile’s previous workbook data.</p>
+                    <label class="pf-file-field">Excel workbook
+                        <input type="file" name="file" accept=".xlsx,.xlsm" required aria-describedby="private-workbook-formats" class="pf-file">
+                        <span id="private-workbook-formats" class="dash-muted">.xlsx or .xlsm, up to 50 MB</span>
                     </label>
                     @error('file')<p role="alert" class="text-sm text-rose-700">{{ $message }}</p>@enderror
                 </div>
                 <div class="flex justify-end gap-2 border-t p-4">
-                    <button type="button" class="cbed-page-button" onclick="this.closest('dialog').close()">Cancel</button>
-                    <button class="cbed-save-button" type="submit">Import</button>
+                    <button type="button" class="dash-button" onclick="this.closest('dialog').close()" :disabled="importing">Cancel</button>
+                    <button class="dash-button pf-primary" type="submit" :disabled="importing" x-text="importing ? 'Importing…' : 'Import Workbook'">Import Workbook</button>
                 </div>
             </form>
         </dialog>
     @endif
 
-    <section class="cbed-card p-5" aria-labelledby="farmer-details">
-        <h2 id="farmer-details" class="mb-4 text-lg font-bold">Private Farmer Profile</h2>
-        <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <section class="dash-card dash-panel" aria-labelledby="farmer-details">
+        <div class="dash-panel-heading"><h2 id="farmer-details">Farmer Details</h2></div>
+        <dl class="pf-details">
             @foreach (['herd_code' => 'Herd Code', 'barangay' => 'Barangay', 'municipality' => 'Municipality', 'province' => 'Province', 'phone' => 'Phone Number'] as $field => $label)
-                <div class="rounded-lg border border-slate-200 p-4">
-                    <dt class="text-sm font-medium text-slate-600">{{ $label }}</dt>
-                    <dd class="mt-1 break-words font-semibold">{{ $farmer->{$field} ?? '—' }}</dd>
+                <div>
+                    <dt>{{ $label }}</dt>
+                    <dd>
+                        @if ($field === 'phone' && filled($farmer->phone))
+                            <a class="pf-profile-link" href="tel:{{ preg_replace('/[^0-9+]/', '', $farmer->phone) }}">{{ $farmer->phone }}</a>
+                        @else
+                            {{ filled($farmer->{$field}) ? $farmer->{$field} : '—' }}
+                        @endif
+                    </dd>
                 </div>
             @endforeach
         </dl>
     </section>
 
-    <section class="cbed-card mt-6 overflow-hidden" aria-labelledby="farmer-animal-management">
-        <h2 id="farmer-animal-management" class="px-5 pt-5 text-lg font-bold text-[#12345a]">Animal Management</h2>
-        <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 px-5 pt-3" aria-label="Animal Management">
+    <section class="dash-card" aria-labelledby="farmer-animal-management">
+        <div class="dash-panel-heading pf-section-heading"><h2 id="farmer-animal-management">Animal Management</h2></div>
+        <nav class="pf-tabs" aria-label="Animal Management">
             @foreach ($tabs as $key => [$label])
-                <a href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => $key, 'per_page' => $records->perPage()]) }}"
+                <a href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => $key, 'per_page' => $records->perPage()]) }}#farmer-animal-management"
                    @if ($tab === $key) aria-current="page" @endif
-                   @class(['shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-semibold',
-                       'border-[#0b5e8b] text-[#12345a]' => $tab === $key,
-                       'border-transparent text-slate-600 hover:bg-slate-50' => $tab !== $key])>
+                   class="pf-tab">
                     {{ $label }}
                 </a>
             @endforeach
         </nav>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-            <h3 class="font-semibold text-[#12345a]">{{ $tabTitle }}</h3>
+        <div id="private-worksheet" class="dash-panel-heading pf-section-heading">
+            <div>
+            <h3>{{ $tabTitle }}</h3>
+                <p class="dash-muted"><strong>{{ number_format($records->total()) }}</strong> matching {{ Str::plural('record', $records->total()) }}</p>
+            </div>
             <div class="flex flex-wrap gap-2 print:hidden">
             @if (auth()->user()->isAdmin())
-                <button type="button" class="cbed-add-button inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold"
+                <button type="button" class="dash-button pf-primary"
                         onclick="document.getElementById('private-record-entry').showModal()" aria-haspopup="dialog" aria-controls="private-record-entry"
                         @if ($editing) hidden @endif>
                     <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Record
@@ -94,7 +132,7 @@
                 $recordSheet = $sheet['title'] ?? \App\Support\PrivateFarmerWorkbook::sheetNames($tab)[0];
             @endphp
             <dialog id="private-record-entry" aria-labelledby="private-record-title"
-                    class="m-auto max-h-[92vh] w-[94vw] max-w-3xl overflow-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60"
+                    class="pf-dialog m-auto w-[94vw] max-w-3xl p-0"
                     @if ($editing || $errors->privateRecord->any() && $mode !== 'delete') x-data x-init="$el.showModal()" @endif>
                 <form method="post" action="{{ $recordAction }}">
                     @csrf
@@ -122,25 +160,32 @@
                                         <span class="text-slate-500">({{ \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column + 1) }})</span>
                                     @endif
                                     <input name="values[{{ $column }}]" value="{{ old('values.'.$column, $editing ? $selectedRow[$column] ?? '' : '') }}" maxlength="1000"
-                                           class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
+                                           class="pf-input mt-1">
                                 </label>
                             @endif
                         @endforeach
                     </div>
                     <footer class="flex justify-end gap-2 border-t p-4">
-                        <button type="button" class="cbed-page-button" onclick="this.closest('dialog').close()">Cancel</button>
-                        <button type="submit" class="cbed-save-button">Save Record</button>
+                        @if ($editing)
+                            <a class="dash-button" href="{{ $returnUrl }}">Cancel</a>
+                        @else
+                            <button type="button" class="dash-button" onclick="this.closest('dialog').close()">Cancel</button>
+                        @endif
+                        <button type="submit" class="dash-button pf-primary">Save Record</button>
                     </footer>
                 </form>
             </dialog>
         @endif
         @if ($selectedRow !== null && ($mode === 'view' || ($mode === 'delete' && auth()->user()->isAdmin())))
-            <dialog x-data x-init="$el.showModal()" class="m-auto max-h-[90vh] w-[94vw] max-w-3xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl backdrop:bg-slate-950/60" aria-labelledby="private-record-details">
+            <dialog x-data x-init="$el.showModal()" class="pf-dialog m-auto w-[94vw] max-w-3xl p-5" aria-labelledby="private-record-details">
                 <h2 id="private-record-details" class="mb-4 text-lg font-bold">{{ $mode === 'delete' ? 'Delete Record' : 'Record Details' }}</h2>
-                <dl class="grid gap-4 sm:grid-cols-2">
-                    @foreach ($columns as $field => $label)
+                <dl class="pf-details">
+                    @foreach (array_replace($sheet['headers'], $columns) as $field => $label)
                         @if (filled($label) && filled($selectedRow[$field] ?? null))
-                            <div><dt class="text-sm text-slate-600">{{ $label }}</dt><dd class="break-words font-semibold">{{ $selectedRow[$field] }}</dd></div>
+                            <div>
+                                <dt>{{ $label }}</dt>
+                                <dd @class(['whitespace-nowrap' => $field === $ageColumn])>{{ $displayRecordValue($field, $selectedRow[$field]) }}</dd>
+                            </div>
                         @endif
                     @endforeach
                 </dl>
@@ -151,76 +196,84 @@
                         <input type="hidden" name="record" value="{{ $selectedIndex }}">
                         <input type="hidden" name="revision" value="{{ $revision }}">
                         <input type="hidden" name="sheet_title" value="{{ $sheet['title'] }}">
-                        <button type="button" class="cbed-page-button" onclick="this.closest('dialog').close()">Cancel</button>
-                        <button type="submit" class="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white">Delete Record</button>
+                        <a class="dash-button" href="{{ $returnUrl }}">Cancel</a>
+                        <button type="submit" class="dash-button pf-danger">Delete Record</button>
                     </form>
                 @else
-                    <form method="dialog" class="mt-5 flex justify-end"><button class="cbed-page-button">Close</button></form>
+                    <div class="mt-5 flex justify-end"><a class="dash-button" href="{{ $returnUrl }}">Close</a></div>
                 @endif
             </dialog>
         @endif
         @if (count($sheets) > 1)
-            <nav class="flex gap-2 px-5 pb-4" aria-label="Workbook worksheets">
+            <nav class="pf-tabs pf-worksheets" aria-label="Workbook worksheets">
                 @foreach ($sheets as $index => $option)
-                    <a class="cbed-page-button" @if ($option['title'] === $sheet['title']) aria-current="page" @endif
-                       href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => $tab, 'sheet' => $index, 'per_page' => $records->perPage()]) }}">{{ $option['title'] }}</a>
+                    <a class="pf-tab" @if ($index === $sheetIndex) aria-current="page" @endif
+                       href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => $tab, 'sheet' => $index, 'per_page' => $records->perPage()]) }}#private-worksheet">{{ $option['title'] }}</a>
                 @endforeach
             </nav>
         @endif
         @if (in_array($tab, ['calves', 'milk'], true))
             @include('partials.private-farmer-analytics', ['analytics' => $analytics, 'tabTitle' => $tabTitle])
         @endif
-        @if ($sheet)
-            <form method="get" action="{{ route('ui.private-farmers.profile', $farmer->id) }}" data-auto-filters class="flex flex-wrap items-end gap-3 border-y border-slate-200 bg-slate-50 p-5 print:hidden">
-                @foreach (array_diff_key($worksheetUrl, ['contact' => true]) as $field => $value)
+            <form method="get" action="{{ route('ui.private-farmers.profile', $farmer->id) }}#private-worksheet" data-auto-filters class="pf-toolbar pf-worksheet-toolbar print:hidden">
+                @foreach (array_diff_key($worksheetUrl + ['sort' => $sort, 'direction' => $direction], ['contact' => true]) as $field => $value)
                     <input type="hidden" name="{{ $field }}" value="{{ $value }}">
                 @endforeach
-                <label class="text-sm font-semibold">
-                    Search
-                    <input type="search" name="q" value="{{ $search }}" placeholder="Search worksheet records" class="mt-1 block rounded-lg border border-slate-300 px-3 py-2">
+                <label class="pf-label">
+                    Search records
+                    <input type="search" name="q" value="{{ $search }}" placeholder="Search the selected tab" class="pf-input">
                 </label>
-                <label class="text-sm font-semibold">
+                <label class="pf-label">
                     Column
-                    <select name="column" class="mt-1 block rounded-lg border border-slate-300 px-3 py-2">
+                    <select name="column" class="pf-input">
                         <option value="-1">All columns</option>
                         @foreach ($columns as $field => $label)
                             @if (filled($label))
-                                <option value="{{ $field }}" @selected($field === $searchColumn)>{{ $label }}</option>
+                                <option value="{{ $field }}" @selected((string) $field === (string) $searchColumn)>{{ $label }}</option>
                             @endif
                         @endforeach
                     </select>
                 </label>
-                <span class="rounded-lg bg-white px-3 py-2 text-sm font-semibold">{{ number_format($records->total()) }} records</span>
-                <x-reset-filters :href="route('ui.private-farmers.profile', $worksheetUrl)" />
-                <noscript><button type="submit" class="cbed-page-button">Apply Filters</button></noscript>
+                <a class="dash-button pf-clear" href="{{ route('ui.private-farmers.profile', $worksheetUrl) }}#private-worksheet">Clear Filters</a>
+                <noscript><button type="submit" class="dash-button">Apply Filters</button></noscript>
             </form>
-        @endif
-        <div class="overflow-x-auto">
-            <table class="w-full min-w-[34rem] text-left text-sm">
-                <thead class="border-b-[3px] border-[#e8b22f] bg-[#103c60] text-xs uppercase tracking-wide text-white">
+        <div class="pf-table-scroll" tabindex="0" role="region" aria-label="{{ $tabTitle }} records">
+            <table data-mobile-table-disabled class="pf-table w-full min-w-[34rem] text-left text-sm">
+                <thead>
                     <tr>
-                        <th scope="col" class="px-5 py-3">No.</th>
-                        @foreach ($columns as $label)
-                            <th scope="col" class="whitespace-nowrap px-5 py-3">{{ $label }}</th>
+                        <th scope="col" class="pf-table-heading">No.</th>
+                        @foreach ($columns as $field => $label)
+                            @if (filled($label))
+                                @php($sortUrl = route('ui.private-farmers.profile', array_replace($tableUrl, ['sort' => $field, 'direction' => (string) $field === $sort && $direction === 'asc' ? 'desc' : 'asc'])))
+                                <x-private-farmer-sort :field="$field" :sort="$sort" :direction="$direction" :href="$sortUrl.'#private-worksheet'">{{ $label }}</x-private-farmer-sort>
+                            @else
+                                <th scope="col" class="pf-table-heading"></th>
+                            @endif
                         @endforeach
-                        @if ($sheet)<th scope="col" class="px-5 py-3 print:hidden">Action</th>@endif
+                        @if ($sheet)<th scope="col" class="pf-table-heading print:hidden">Actions</th>@endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($records as $recordIndex => $record)
-                        <tr class="even:bg-slate-50 hover:bg-sky-50">
+                        <tr>
                             <td class="px-5 py-3">{{ $records->firstItem() + $loop->index }}</td>
                             @foreach ($columns as $field => $label)
-                                <td class="px-5 py-3">{{ data_get($record, $field) ?? '—' }}</td>
+                                <td @class(['px-5 py-3', 'whitespace-nowrap' => $field === $ageColumn])>{{ $displayRecordValue($field, data_get($record, $field)) }}</td>
                             @endforeach
                             @if ($sheet)
                                 <td class="whitespace-nowrap px-5 py-3 print:hidden">
-                                    @foreach (auth()->user()->isAdmin() ? ['view' => 'eye', 'edit' => 'pen-to-square', 'delete' => 'trash'] : ['view' => 'eye'] as $action => $icon)
-                                        <a class="cbed-record-action cbed-record-action--{{ $action }}" aria-haspopup="dialog" aria-label="{{ ucfirst($action) }} record" title="{{ ucfirst($action) }} record"
-                                           href="{{ route('ui.private-farmers.profile', $worksheetUrl + ['q' => $search, 'column' => $searchColumn, 'page' => $records->currentPage(), 'mode' => $action, 'record' => $recordIndex, 'revision' => $revision]) }}">
-                                            <i class="fa-solid fa-{{ $icon }}" aria-hidden="true"></i>
-                                        </a>
-                                    @endforeach
+                                    <div class="farmer-row-actions">
+                                        <label class="farmer-row-action-select">
+                                            <span class="sr-only">Action for record {{ $records->firstItem() + $loop->index }}</span>
+                                            <select class="dash-button" onchange="const url = this.value; this.selectedIndex = 0; if (url) window.location.assign(url)">
+                                                <option value="" disabled selected>Choose action</option>
+                                                @foreach (auth()->user()->isAdmin() ? ['view', 'edit', 'delete'] : ['view'] as $action)
+                                                    <option value="{{ route('ui.private-farmers.profile', $tableUrl + ['page' => $records->currentPage(), 'mode' => $action, 'record' => $recordIndex, 'revision' => $revision]) }}">{{ ucfirst($action) }} record</option>
+                                                @endforeach
+                                            </select>
+                                            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                                        </label>
+                                    </div>
                                 </td>
                             @endif
                         </tr>
@@ -232,4 +285,5 @@
         </div>
         @include('partials.server-table-pagination', ['paginator' => $records, 'filterParams' => request()->except(['page', 'per_page', 'mode', 'record', 'revision'])])
     </section>
+</div>
 @endsection

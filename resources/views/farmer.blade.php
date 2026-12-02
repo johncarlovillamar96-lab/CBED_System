@@ -4,9 +4,9 @@
 
 @section('title', 'Farmer Management | CBED')
 @section('page-heading', 'Farmer Management')
+@section('workspaceBodyClass', 'dashboard-workspace')
 
 @section('content')
-    {{-- PAGE TITLE: intentionally outside the main Alpine/content div --}}
 <div
     x-data="farmerPage()"
     x-cloak
@@ -16,193 +16,199 @@
     data-farmer-import-url="{{ \Illuminate\Support\Facades\Route::has('admin.farmers.import') ? route('admin.farmers.import') : url('/admin/farmers/import') }}"
     data-farmer-update-url="{{ url('/admin/farmers') }}"
     data-cooperatives-url="{{ \Illuminate\Support\Facades\Route::has('admin.cooperatives.data') ? route('admin.cooperatives.data') : url('/admin/cooperatives/data') }}"
-    class="management-page farmer-dashboard min-w-0 bg-slate-50 text-slate-800"
+    class="farmer-dashboard livestock-dashboard min-w-0"
 >
-    {{-- HEADER --}}
-    <x-admin-page-header page="farmers" title="Farmer Management" description="Cooperative-linked farmer records" section="Workspace" breadcrumb="Farmers">
-        <button type="button" @click="downloadPDFReport()"
-            class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">
-            <i class="fa-solid fa-file-pdf text-red-600"></i> Download PDF Report
-        </button>
-
-        <button type="button"
-            @click="exportCSV()"
-            class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-            <i class="fa-solid fa-file-export"></i>
-            Export
-        </button>
-
-        @if(auth()->user()->isAdmin())<button type="button"
-            @click="openImportModal()"
-            class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-            <i class="fa-solid fa-file-import"></i>
-            Import
-        </button>@endif
-        @if(auth()->user()->isAdmin())<a href="{{ route('admin.farmers.template') }}" class="action-secondary">
-            <i class="fa-solid fa-download" aria-hidden="true"></i> Downloadable Template
-        </a>@endif
-
-        @if(auth()->user()->isAdmin())<button type="button"
-            @click="openBulkModal()"
-            class="cbed-add-button inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold shadow-sm">
-            <i class="fa-solid fa-users"></i>
-            Bulk Add Farmers
-        </button>@endif
-    </x-admin-page-header>
-
-
-    {{-- SUMMARY CARDS --}}
-    <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <template x-for="card in summaryCards()" :key="card.key">
-            <button type="button"
-                    @click="applyCardFilter(card.key)"
-                    :aria-pressed="activeCard === card.key"
-                    :class="activeCard === card.key
-                        ? 'border-blue-500 ring-2 ring-blue-200 bg-white'
-                        : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-md'"
-                    class="management-summary-card w-full rounded-xl border p-5 text-left shadow-sm transition focus:outline-none focus:ring-2 focus:ring-blue-400">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <p class="text-sm font-medium text-slate-500" x-text="card.label"></p>
-                        <p class="mt-2 text-3xl font-bold tracking-tight text-slate-900"
-                           x-text="card.value"></p>
-                        <p class="mt-2 text-xs text-slate-500" x-text="card.note"></p>
-                    </div>
-                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
-                         :class="card.iconBg">
-                        <i :class="card.icon + ' text-lg ' + card.iconColor"></i>
-                    </div>
-                </div>
-                <p class="mt-3 text-xs font-semibold"
-                   :class="activeCard === card.key ? 'text-slate-700' : 'text-slate-400'"
-                   x-text="activeCard === card.key ? 'Filter active · Click to clear' : 'Click to filter records'"></p>
+    <header class="dash-header">
+        <div>
+            <p class="dash-breadcrumb">Workspace <span aria-hidden="true">/</span> Farmers</p>
+            <h1>Farmer Management</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" @click="downloadPDFReport()" class="dash-button">
+                <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Download PDF Report
             </button>
-        </template>
-    </div>
+            <button type="button" @click="exportCSV()" class="dash-button">
+                <i class="fa-solid fa-file-export" aria-hidden="true"></i> Export
+            </button>
+            @if(auth()->user()->isAdmin())
+                <button type="button" @click="openImportModal()" class="dash-button">
+                    <i class="fa-solid fa-file-import" aria-hidden="true"></i> Import
+                </button>
+                <a href="{{ route('admin.farmers.template') }}" class="dash-button">
+                    <i class="fa-solid fa-download" aria-hidden="true"></i> Downloadable Template
+                </a>
+            @endif
+        </div>
+    </header>
 
-    {{-- FARMER DIRECTORY --}}
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <section class="dash-kpis" aria-label="Farmer statistics" :aria-busy="!analytics && isLoading">
+        @foreach ([
+            ['total', 'Total Farmers', 'fa-users'],
+            ['male', 'Male Farmers', 'fa-person'],
+            ['female', 'Female Farmers', 'fa-person-dress'],
+            ['registered', 'Farmers with Registered Carabaos', 'fa-cow'],
+        ] as [$key, $label, $icon])
+            <article class="dash-card dash-kpi farmer-stat">
+                <div class="flex items-center justify-between gap-2">
+                    <h2>
+                        <button type="button" @click="applyStat('{{ $key }}')" :aria-pressed="statActive('{{ $key }}')">{{ $label }}</button>
+                    </h2>
+                    <i class="fa-solid {{ $icon }}" aria-hidden="true"></i>
+                </div>
+                <p class="dash-kpi-value" x-text="analytics ? formatCount(analytics.{{ $key }}) : '—'"></p>
+            </article>
+        @endforeach
+    </section>
 
-        <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
+    <section class="farmer-charts" aria-label="Farmer analytics">
+        <article class="dash-card dash-panel">
+            <div class="dash-panel-heading"><h2>Farmers by Sex</h2></div>
+            <div class="dash-donut" x-show="analytics?.total && chartsAvailable">
+                <canvas x-ref="sexChart" aria-hidden="true"></canvas>
+                <div class="dash-donut-label"><strong x-text="formatCount(analytics?.total)"></strong><span>Farmers</span></div>
+            </div>
+            <dl class="dash-legend" x-show="analytics?.total">
+                <template x-for="row in sexBreakdown()" :key="row.label">
+                    <div><dt><span class="dash-dot" :style="{ background: row.color }"></span><span x-text="row.label"></span></dt><dd x-text="formatCount(row.total)"></dd></div>
+                </template>
+            </dl>
+            <p class="dash-muted" x-show="analytics && !analytics.total">No farmer records available.</p>
+        </article>
+        @foreach (['cooperatives' => 'Farmers per Cooperative', 'provinces' => 'Farmers per Province'] as $group => $title)
+            <article class="dash-card dash-panel">
+                <div class="dash-panel-heading"><h2>{{ $title }}</h2></div>
+                <div class="dash-chart dash-chart-bars" x-show="analytics?.{{ $group }}.length && chartsAvailable">
+                    <canvas x-ref="{{ $group }}Chart" aria-hidden="true"></canvas>
+                </div>
+                <details class="dash-chart-data" x-show="analytics?.{{ $group }}.length" :open="!chartsAvailable">
+                    <summary x-text="chartsAvailable && analytics?.{{ $group }}.length > 6 ? 'Top six shown · View all counts' : 'View all counts'"></summary>
+                    <dl>
+                        <template x-for="row in analytics?.{{ $group }} || []" :key="row.id ?? row.label ?? ''">
+                            <div><dt x-text="row.label || 'Not recorded'"></dt><dd x-text="formatCount(row.total)"></dd></div>
+                        </template>
+                    </dl>
+                </details>
+                <p class="dash-muted" x-show="analytics && !analytics.{{ $group }}.length">No farmer records available.</p>
+            </article>
+        @endforeach
+    </section>
+
+    <section class="dash-card farmer-directory">
+        <div class="dash-panel-heading farmer-directory-heading">
             <div>
-                <h2 class="text-lg font-bold text-slate-900">Farmer Records</h2>
-                <p class="mt-1 text-sm text-slate-500">
-                    Search, filter, and manage farmer records.
-                </p>
+                <h2>Farmer Records</h2>
+                <p class="dash-muted" role="status" x-text="isLoading ? 'Loading records…' : loadError ? '' : formatCount(total) + ' matching records'"></p>
             </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
-                    <span x-text="filteredFarmers().length"></span> records
-                </span>
-                <x-reset-filters x-on:click="resetFilters()" />
-            </div>
+            @if(auth()->user()->isAdmin())
+                <button type="button" @click="openBulkModal()" class="dash-button farmer-add-primary"
+                        aria-haspopup="dialog" aria-controls="farmer-add-dialog">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Farmer
+                </button>
+            @endif
         </div>
 
-        {{-- FILTERS --}}
-        <div class="grid grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50 p-5 sm:grid-cols-2 xl:grid-cols-4">
-            <div class="xl:col-span-2">
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Search Farmers</label>
-                <div class="relative">
-                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                    <input x-model="filters.search" @input="currentPage = 1; activeCard = ''" type="text"
-                           placeholder="Search name, barangay, municipality, cooperative..."
-                           class="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-500">
+        <div class="farmer-toolbar">
+            <label class="farmer-search">
+                <span>Search farmers</span>
+                <input x-model="filters.search" @input.debounce.300ms="refreshDirectory()" type="search" maxlength="200"
+                       placeholder="Name, contact number, cooperative or address" class="filter-input">
+            </label>
+            @foreach ([
+                'province' => 'Province', 'municipality' => 'Municipality', 'barangay' => 'Barangay',
+                'cooperative' => 'Cooperative', 'sex' => 'Sex', 'year' => 'Registration Year', 'animals' => 'Registered Carabaos',
+            ] as $key => $label)
+                <div class="farmer-select" x-data="{ open: false, query: '' }" @click.outside="open = false"
+                     @keydown.escape.stop="if (open) { open = false; $refs.toggle.focus(); }">
+                    <span id="farmer-label-{{ $key }}">{{ $label }}</span>
+                    <button type="button" x-ref="toggle" class="filter-input farmer-select-toggle"
+                            aria-labelledby="farmer-label-{{ $key }} farmer-value-{{ $key }}"
+                            aria-controls="farmer-options-{{ $key }}" :aria-expanded="open"
+                            @click="open = !open; query = ''; if (open) $nextTick(() => $refs.search.focus())">
+                        <span id="farmer-value-{{ $key }}" x-text="filterLabel('{{ $key }}') || 'All'"></span>
+                        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                    </button>
+                    <div x-show="open" x-transition.opacity id="farmer-options-{{ $key }}" class="farmer-select-menu">
+                        <input type="search" class="filter-input" x-ref="search" x-model="query" aria-label="Find {{ $label }} options" placeholder="Find an option">
+                        <div class="farmer-select-list">
+                            <button type="button" @click="setFilter('{{ $key }}', ''); open = false; $refs.toggle.focus()">All</button>
+                            <template x-for="option in filterOptions('{{ $key }}', query)" :key="option.value">
+                                <button type="button" :aria-pressed="filters.{{ $key }} === option.value"
+                                        @click="setFilter('{{ $key }}', option.value); open = false; $refs.toggle.focus()" x-text="option.label"></button>
+                            </template>
+                            <p class="dash-muted px-2 py-1" x-show="!filterOptions('{{ $key }}', query).length">No options found.</p>
+                        </div>
+                    </div>
                 </div>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Registration Year</label>
-                <select x-model="filters.year" @change="currentPage = 1; activeCard = ''" class="filter-input">
-                    <option value="">All Years</option>
-                    <template x-for="year in availableYears()" :key="year">
-                        <option :value="String(year)" x-text="year"></option>
-                    </template>
-                </select>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Sex</label>
-                <select x-model="filters.sex" @change="currentPage = 1; activeCard = ''" class="filter-input">
-                    <option value="">All</option>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                </select>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Municipality</label>
-                <select x-model="filters.municipality" @change="currentPage = 1; activeCard = ''" class="filter-input">
-                    <option value="">All Municipalities</option>
-                    <option value="__has_municipality__">Has Municipality Recorded</option>
-                    <template x-for="municipality in availableMunicipalities()" :key="municipality">
-                        <option :value="municipality" x-text="municipality"></option>
-                    </template>
-                </select>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Quarter</label>
-                <select x-model="filters.quarter" @change="currentPage = 1; activeCard = ''" class="filter-input">
-                    <option value="">All Quarters</option>
-                    <option value="1">Q1 (Jan–Mar)</option>
-                    <option value="2">Q2 (Apr–Jun)</option>
-                    <option value="3">Q3 (Jul–Sep)</option>
-                    <option value="4">Q4 (Oct–Dec)</option>
-                </select>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Month</label>
-                <select x-model="filters.month" @change="currentPage = 1; activeCard = ''" class="filter-input">
-                    <option value="">All Months</option>
-                    <template x-for="(month, index) in months" :key="month">
-                        <option :value="String(index + 1)" x-text="month"></option>
-                    </template>
-                </select>
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Registration From</label>
-                <input type="date" x-model="filters.dateFrom" @change="currentPage = 1; activeCard = ''" class="filter-input">
-            </div>
-
-            <div>
-                <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Registration To</label>
-                <input type="date" x-model="filters.dateTo" @change="currentPage = 1; activeCard = ''" class="filter-input">
+            @endforeach
+            <details class="farmer-date-filters">
+                <summary>More registration filters</summary>
+                <div class="farmer-toolbar">
+                    <label>Quarter
+                        <select x-model="filters.quarter" @change="refreshDirectory()" class="filter-input">
+                            <option value="">All quarters</option>
+                            @foreach (range(1, 4) as $quarter)
+                                <option value="{{ $quarter }}">Q{{ $quarter }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Month
+                        <select x-model="filters.month" @change="refreshDirectory()" class="filter-input">
+                            <option value="">All months</option>
+                            <template x-for="(month, index) in months" :key="month">
+                                <option :value="String(index + 1)" x-text="month"></option>
+                            </template>
+                        </select>
+                    </label>
+                    <label>Registration From<input type="date" x-model="filters.dateFrom" @change="refreshDirectory()" class="filter-input"></label>
+                    <label>Registration To<input type="date" x-model="filters.dateTo" @change="refreshDirectory()" class="filter-input"></label>
+                </div>
+            </details>
+            <div class="farmer-active-filters">
+                <template x-for="[key, value] in Object.entries(filters).filter(([, value]) => value.trim())" :key="key">
+                    <button type="button" class="farmer-filter-pill" @click="setFilter(key, '')"
+                            :aria-label="'Remove ' + filterNames[key] + ' filter'">
+                        <span x-text="filterNames[key] + ': ' + (filterLabel(key) || value)"></span>
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </template>
+                <button type="button" class="dash-button" @click="resetFilters()"
+                        :disabled="!Object.values(filters).some(value => value.trim())">Clear All Filters</button>
             </div>
         </div>
 
         {{-- TABLE: FARMER COLUMNS --}}
-        <div class="overflow-x-auto">
-            <table class="min-w-[1750px] w-full divide-y divide-slate-200 text-left">
+        <div class="farmer-table-scroll" x-ref="tableScroll" tabindex="0" role="region" aria-label="Farmer records table"
+             :aria-busy="isLoading" :style="{ '--farmer-page-height': pageTableHeight + 'px' }">
+            <table data-mobile-table-disabled class="farmer-table min-w-[1750px] w-full divide-y divide-slate-200 text-left">
                 <thead class="bg-slate-100 text-xs uppercase tracking-wider text-slate-600">
                     <tr>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">No.</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Farmer Name</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Sex</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Birthday</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Age</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Civil Status</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Position</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Barangay</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Municipality</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Province</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">District</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Region</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Cooperative</th>
-                        <th class="whitespace-nowrap px-4 py-3.5 font-semibold">Date Register</th>
+                        @foreach ([
+                            'id' => 'No.', 'name' => 'Farmer Name', 'sex' => 'Sex', 'birthday' => 'Birthday',
+                            'age' => 'Age', 'civil_status' => 'Civil Status', 'position' => 'Position',
+                            'barangay' => 'Barangay', 'municipality' => 'Municipality', 'province' => 'Province',
+                            'district' => 'District', 'region' => 'Region', 'cooperative' => 'Cooperative',
+                            'registration' => 'Date Register',
+                        ] as $key => $label)
+                            <th scope="col" @class(['whitespace-nowrap px-4 py-3.5 font-semibold', 'farmer-name-column' => $key === 'name'])
+                                :aria-sort="sort === '{{ $key }}' ? (direction === 'asc' ? 'ascending' : 'descending') : null">
+                                <button type="button" @click="sortBy('{{ $key }}')" class="farmer-sort">
+                                    {{ $label }}
+                                    <i class="fa-solid" aria-hidden="true"
+                                       :class="sort === '{{ $key }}' ? (direction === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down') : 'fa-sort'"></i>
+                                </button>
+                            </th>
+                        @endforeach
                         <th class="whitespace-nowrap px-4 py-3.5 text-right font-semibold">Actions</th>
                     </tr>
                 </thead>
 
                 <tbody class="divide-y divide-slate-100 bg-white">
-                    <template x-for="(farmer, index) in paginatedFarmers()" :key="farmer.id">
+                    <template x-for="(farmer, index) in (isLoading || loadError ? [] : farmers)" :key="farmer.db_id">
                         <tr class="transition hover:bg-slate-50">
                             <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-500"
                                 x-text="(currentPage - 1) * perPage + index + 1"></td>
 
-                            <td class="whitespace-nowrap px-4 py-4">
+                            <td class="farmer-name-column px-4 py-4">
                                 <div class="font-semibold text-slate-800" x-text="farmerName(farmer)"></div>
                                 <div class="mt-0.5 text-xs text-slate-500" x-text="farmer.id"></div>
                             </td>
@@ -213,7 +219,7 @@
                                       x-text="farmer.sex || '—'"></span>
                             </td>
 
-                            <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="farmer.birthday || '—'"></td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="formatFarmerDate(farmer.birthday)"></td>
                             <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="age(farmer.birthday)"></td>
                             <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="farmer.civil_status || '—'"></td>
                             <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="farmer.position || '—'"></td>
@@ -223,28 +229,36 @@
                             <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="farmer.district || '—'"></td>
                             <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="farmer.region || '—'"></td>
                             <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="farmer.cooperative || '—'"></td>
-                            <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="farmer.registration_date || '—'"></td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600" x-text="formatFarmerDate(farmer.registration_date)"></td>
 
                             <td class="whitespace-nowrap px-4 py-4 text-right">
-                                <div class="flex justify-end gap-1.5">
-                                    <button type="button" @click="viewFarmer(farmer)" title="View" aria-label="View farmer"
-                                            class="cbed-record-action cbed-record-action--view">
-                                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
-                                    </button>
-                                    @if(auth()->user()->isAdmin())<button type="button" @click="editFarmer(farmer)" title="Edit" aria-label="Edit farmer"
-                                            class="cbed-record-action cbed-record-action--edit">
-                                        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-                                    </button>@endif
-                                    @if(auth()->user()->isAdmin())<button type="button" @click="deleteFarmer(farmer)" title="Delete" aria-label="Delete farmer"
-                                            class="cbed-record-action cbed-record-action--delete">
-                                        <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                                    </button>@endif
+                                <div class="farmer-row-actions">
+                                    <label class="farmer-row-action-select">
+                                        <span class="sr-only" x-text="'Action for ' + farmerName(farmer)"></span>
+                                        <select class="dash-button"
+                                                @change="runFarmerAction($event.target.value, farmer); $event.target.value = ''">
+                                            <option value="" disabled selected>Choose action</option>
+                                            <option value="view">View profile</option>
+                                            @if(auth()->user()->isAdmin())
+                                                <option value="edit">Edit farmer</option>
+                                                <option value="delete">Delete farmer</option>
+                                            @endif
+                                        </select>
+                                        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                                    </label>
                                 </div>
                             </td>
                         </tr>
                     </template>
 
-                    <tr x-show="filteredFarmers().length === 0">
+                    <tr x-show="isLoading || loadError">
+                        <td colspan="15" class="px-6 py-12 text-center">
+                            <p class="dash-muted" x-show="isLoading">Loading farmer records…</p>
+                            <p class="dash-muted" x-show="loadError" x-text="loadError"></p>
+                            <button type="button" class="dash-button mt-3" x-show="loadError" @click="loadFarmers()">Retry</button>
+                        </td>
+                    </tr>
+                    <tr x-show="!isLoading && !loadError && total === 0">
                         <td colspan="15" class="px-6 py-14 text-center">
                             <i class="fa-solid fa-users text-3xl text-slate-300"></i>
                             <p class="mt-3 font-semibold text-slate-700">No farmer records found</p>
@@ -257,23 +271,51 @@
 
       
         {{-- Pagination --}}
-        @include('partials.table-pagination', ['count' => 'filteredFarmers().length', 'page' => 'currentPage', 'size' => 'perPage', 'pages' => 'totalPages()', 'unfilteredCount' => NULL])
-
+        <div class="farmer-pagination">
+            <div class="farmer-pagination-summary">
+                <p class="dash-muted">
+                    Showing <strong x-text="total ? formatCount((currentPage - 1) * perPage + 1) + '–' + formatCount(Math.min(currentPage * perPage, total)) : '0'"></strong>
+                    of <strong x-text="formatCount(total)"></strong>
+                </p>
+                <label>Rows per page
+                    <select x-model.number="perPage" @change="refreshDirectory()" class="dash-button">
+                        @foreach ([10, 25, 50, 100] as $size)
+                            <option value="{{ $size }}">{{ $size }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            </div>
+            <nav class="farmer-pagination-nav" aria-label="Farmer records pagination">
+                <button type="button" class="dash-button" @click="goToPage(currentPage - 1)" :disabled="isLoading || currentPage <= 1">
+                    <i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Previous
+                </button>
+                <label>Page
+                    <select :value="currentPage" @change="goToPage(Number($event.target.value))" class="dash-button" :disabled="isLoading">
+                        <template x-for="page in pages" :key="page"><option :value="page" :selected="page === currentPage" x-text="page"></option></template>
+                    </select>
+                    <span x-text="'of ' + pages"></span>
+                </label>
+                <button type="button" class="dash-button" @click="goToPage(currentPage + 1)" :disabled="isLoading || currentPage >= pages">
+                    Next <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                </button>
+            </nav>
+        </div>
+    </section>
 
 
     {{-- BULK ADD FARMERS MODAL --}}
     <div x-show="bulkModalOpen" x-transition.opacity
          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-2 sm:p-4"
-         @keydown.escape.window="bulkModalOpen = false"
+         @keydown.escape.window="if (!duplicateReviewOpen) bulkModalOpen = false"
          style="display:none">
 
-        <div @click.outside="bulkModalOpen = false"
-             class="flex max-h-[96vh] w-[98vw] max-w-[1800px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div id="farmer-add-dialog" @click.outside="if (!isSavingBulk) bulkModalOpen = false" role="dialog" aria-modal="true" aria-labelledby="farmer-add-title"
+             class="dash-card farmer-modal flex max-h-[96vh] w-[98vw] max-w-[1800px] flex-col overflow-hidden shadow-2xl">
 
             {{-- MODAL HEADER --}}
             <div class="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
                 <div class="min-w-0">
-                    <h2 class="text-lg font-bold text-slate-900">Bulk Add Farmers</h2>
+                    <h2 id="farmer-add-title" class="text-lg">Add Farmers</h2>
                     <p class="mt-1 text-sm text-slate-500">
                         Enter multiple farmer records below and save them together.
                     </p>
@@ -436,7 +478,7 @@
                             class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                         Cancel
                     </button>
-                    <button @click="saveBulkFarmers()"
+                    <button @click="saveBulkFarmers()" :disabled="isSavingBulk"
                             class="cbed-save-button">
                         Save All Records
                     </button>
@@ -448,24 +490,25 @@
     {{-- VIEW FARMER MODAL --}}
     <div x-show="viewModalOpen" x-transition.opacity
          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-5"
+         @click.self="viewModalOpen = false"
          @keydown.escape.window="viewModalOpen = false"
          style="display:none">
-        <div @click.outside="viewModalOpen = false"
-             class="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div role="dialog" aria-modal="true" aria-labelledby="farmer-profile-title"
+             class="dash-card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden shadow-2xl">
             <div class="flex items-center justify-between border-b border-slate-200 px-6 py-5">
                 <div>
-                    <h2 class="text-lg font-bold text-slate-900">Farmer Details</h2>
-                    <p class="mt-1 text-sm text-slate-500">Farmer profile information.</p>
+                    <h2 id="farmer-profile-title" class="text-xl font-extrabold text-[var(--dash-navy)]" x-text="selectedFarmer ? farmerName(selectedFarmer) : 'Farmer Profile'"></h2>
+                    <p class="mt-1 text-sm text-slate-500">Farmer profile</p>
                 </div>
                 <button type="button" @click="viewModalOpen = false" class="cbed-close-button" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
-            <div class="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2">
+            <div class="grid min-h-0 grid-cols-1 gap-4 overflow-y-auto p-6 sm:grid-cols-2">
                 <template x-for="item in viewItems()" :key="item.label">
                     <div class="rounded-lg border border-slate-200 p-3">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-500" x-text="item.label"></p>
-                        <p class="mt-1 break-words text-sm font-semibold text-slate-800" x-text="item.value || '—'"></p>
+                        <p class="mt-1 break-words text-sm font-semibold text-slate-800" x-text="item.value == null || item.value === '' ? '—' : item.value"></p>
                     </div>
                 </template>
             </div>
@@ -480,14 +523,15 @@
     {{-- EDIT FARMER MODAL --}}
     <div x-show="editModalOpen" x-transition.opacity
          class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-3 sm:p-5"
-         @keydown.escape.window="editModalOpen = false"
+         @click.self="editModalOpen = false"
+         @keydown.escape.window="if (!duplicateReviewOpen) editModalOpen = false"
          style="display:none">
-        <div @click.outside="editModalOpen = false"
-             class="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div role="dialog" aria-modal="true" aria-labelledby="farmer-edit-title"
+             class="dash-card farmer-modal flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden shadow-2xl">
             <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">
                 <div>
-                    <h2 class="text-lg font-bold text-slate-900">Update Farmer</h2>
-                    <p class="mt-1 text-sm text-slate-500">Edit the farmer's details and save changes to MySQL.</p>
+                    <h2 id="farmer-edit-title" class="text-lg">Edit Farmer</h2>
+                    <p class="mt-1 text-sm text-slate-500" x-text="editFarmerName"></p>
                 </div>
                 <button type="button" @click="editModalOpen = false"
                         class="cbed-close-button"
@@ -499,21 +543,21 @@
             <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     <div>
-                        <label class="mb-1 block text-xs font-semibold text-slate-600">First Name *</label>
-                        <input x-model="editForm.first_name" class="bulk-input" required>
+                        <label class="mb-1 block text-xs font-semibold text-slate-600">First Name</label>
+                        <input x-model="editForm.first_name" class="bulk-input">
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-600">Middle Name</label>
                         <input x-model="editForm.middle_name" class="bulk-input">
                     </div>
                     <div>
-                        <label class="mb-1 block text-xs font-semibold text-slate-600">Last Name *</label>
+                        <label class="mb-1 block text-xs font-semibold text-slate-600" x-text="editForm.first_name ? 'Last Name *' : 'Last Name / Full Name on Record *'"></label>
                         <input x-model="editForm.last_name" class="bulk-input" required>
                     </div>
                     <div>
-                        <label class="mb-1 block text-xs font-semibold text-slate-600">Sex *</label>
-                        <select x-model="editForm.sex" class="bulk-input" required>
-                            <option value="">Select Sex</option>
+                        <label class="mb-1 block text-xs font-semibold text-slate-600">Sex</label>
+                        <select x-model="editForm.sex" class="bulk-input">
+                            <option value="">Unspecified</option>
                             <option value="Male">Male</option>
                             <option value="Female">Female</option>
                         </select>
@@ -532,6 +576,9 @@
                             <option value="">Select Status</option>
                             <option>Single</option><option>Married</option><option>Widowed</option>
                             <option>Separated</option><option>Others</option>
+                            <template x-if="editOriginalCivilStatus && !['Single', 'Married', 'Widowed', 'Separated', 'Others'].includes(editOriginalCivilStatus)">
+                                <option :value="editOriginalCivilStatus" x-text="editOriginalCivilStatus"></option>
+                            </template>
                         </select>
                     </div>
                     <div>
@@ -554,11 +601,17 @@
                         <label class="mb-1 block text-xs font-semibold text-slate-600">Barangay</label>
                         <input x-model="editForm.barangay" class="bulk-input">
                     </div>
+                    <label class="text-xs font-semibold text-slate-600">District
+                        <input x-model="editForm.district" class="bulk-input">
+                    </label>
+                    <label class="text-xs font-semibold text-slate-600">Region
+                        <input :value="editRegion" class="bulk-input" readonly>
+                    </label>
                     <div class="sm:col-span-2 lg:col-span-3">
                         <label class="mb-1 block text-xs font-semibold text-slate-600">Cooperative / Association</label>
                         <select x-model="editForm.cooperative_id" class="bulk-input">
                             <option value="">Solo Farmer / No Cooperative</option>
-                            <template x-for="coop in cooperatives" :key="coop.id">
+                            <template x-for="coop in editCooperativeOptions()" :key="coop.id">
                                 <option :value="String(coop.id)" x-text="coop.cooperative_name"></option>
                             </template>
                         </select>
@@ -597,7 +650,8 @@
          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-5"
          @keydown.escape.window="closeImportModal()"
          style="display:none">
-        <div @click.outside="closeImportModal()" class="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div @click.outside="closeImportModal()" role="dialog" aria-modal="true" aria-label="Import farmers"
+             class="dash-card farmer-modal w-full max-w-xl overflow-hidden shadow-2xl">
             <div class="flex items-center justify-between border-b border-slate-200 px-6 py-5">
                 <div>
                     <h2 class="text-lg font-bold text-slate-900">Import Farmer Excel File</h2>
@@ -643,6 +697,83 @@
         </div>
     </div>
 
+    <div x-show="duplicateReviewOpen" x-transition.opacity style="display:none"
+         class="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-3 sm:p-5"
+         @keydown.escape.window="if (duplicateReviewOpen) closeDuplicateReview(false)">
+        <div role="dialog" aria-modal="true" aria-labelledby="farmer-duplicate-title"
+             class="dash-card farmer-modal flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden shadow-2xl">
+            <header class="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
+                <div>
+                    <h2 id="farmer-duplicate-title" class="text-lg" x-text="duplicateReviewRequired ? 'Review possible duplicate farmers' : 'Possible farmer matches'"></h2>
+                    <p class="dash-muted mt-1" x-text="duplicateReviewRequired
+                        ? 'Verify each match marked Review required. Continue only if the incoming farmers are different people.'
+                        : 'Your changes were saved. These farmers share a name. Compare their province, cooperative, and other details below.'"></p>
+                </div>
+                <button type="button" x-ref="duplicateClose" class="cbed-close-button" aria-label="Close review"
+                        @click="closeDuplicateReview(false)"><span aria-hidden="true">&times;</span></button>
+            </header>
+            <div class="min-h-0 flex-1 overflow-auto p-5">
+                <template x-for="(entry, index) in duplicateMatches" :key="index">
+                    <article class="dash-card mb-3 p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-bold" x-text="entry.incoming.name"></h3>
+                            <span class="rounded-full border px-3 py-1 text-xs font-semibold"
+                                  :class="entry.requires_confirmation ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50'"
+                                  x-text="entry.requires_confirmation ? 'Review required' : 'Possible match'"></span>
+                        </div>
+                        <p class="dash-muted mt-1" x-text="[
+                            entry.same_province === null ? 'Province unavailable' : entry.same_province ? 'Same province' : 'Different province',
+                            entry.same_cooperative ? (entry.match.cooperative_id ? 'Same cooperative' : 'No cooperative recorded') : 'Different cooperative',
+                            entry.same_birthday === null ? 'Birthday unavailable' : entry.same_birthday ? 'Same birthday' : 'Different birthdays',
+                            entry.same_municipality === null ? '' : entry.same_municipality ? 'Same municipality' : 'Different municipality',
+                            entry.same_barangay === null ? '' : entry.same_barangay ? 'Same barangay' : 'Different barangay'
+                        ].filter(Boolean).join(' · ')"></p>
+                        <div class="mt-3 overflow-x-auto">
+                            <table data-mobile-table-disabled class="w-full min-w-[650px] text-left text-sm">
+                                <thead class="bg-slate-50 text-xs font-semibold text-slate-600">
+                                    <tr>
+                                        @foreach (['Record', 'Farmer ID', 'Name', 'Province', 'Municipality', 'Barangay', 'Cooperative', 'Birthday', 'Registered animals'] as $column)
+                                            <th scope="col" class="px-3 py-2">{{ $column }}</th>
+                                        @endforeach
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="(record, rowIndex) in [entry.incoming, entry.match]" :key="rowIndex">
+                                        <tr class="border-t border-slate-100 align-top">
+                                            <th scope="row" class="whitespace-nowrap px-3 py-2 font-semibold"
+                                                x-text="rowIndex === 0 ? 'Incoming' + (record.row ? ' #' + record.row : '') : record.row ? 'Batch row #' + record.row : 'Existing'"></th>
+                                            <td class="px-3 py-2" x-text="record.farmer_code || record.id || '—'"></td>
+                                            <td class="px-3 py-2" x-text="record.name || '—'"></td>
+                                            <td class="px-3 py-2" x-text="record.province || '—'"></td>
+                                            <td class="px-3 py-2" x-text="record.municipality || '—'"></td>
+                                            <td class="px-3 py-2" x-text="record.barangay || '—'"></td>
+                                            <td class="px-3 py-2" x-text="record.cooperative_id ? (record.cooperative || 'Cooperative') + ' (#' + record.cooperative_id + ')' : '—'"></td>
+                                            <td class="whitespace-nowrap px-3 py-2" x-text="formatFarmerDate(record.birthday)"></td>
+                                            <td class="px-3 py-2" x-text="rowIndex === 1 ? formatCount(record.registered_animals) : '—'"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </article>
+                </template>
+            </div>
+            <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 p-4">
+                <label x-show="duplicateReviewRequired" class="flex items-center gap-2 text-sm font-semibold">
+                    <input type="checkbox" x-model="duplicateVerified">
+                    I verified the flagged farmers are different people.
+                </label>
+                <div class="ml-auto flex flex-wrap gap-2">
+                    <button type="button" class="dash-button" @click="closeDuplicateReview(false)" x-text="duplicateReviewRequired ? 'Cancel' : 'Done'"></button>
+                    <button type="button" class="dash-button" x-show="duplicateReviewCanSkip"
+                            @click="closeDuplicateReview('skip')">Skip flagged rows</button>
+                    <button type="button" class="dash-button farmer-add-primary" x-show="duplicateReviewRequired"
+                            :disabled="!duplicateVerified" @click="closeDuplicateReview('save')">Confirm and save</button>
+                </div>
+            </footer>
+        </div>
+    </div>
+
     {{-- TOAST --}}
     <div x-show="toast.show" x-transition
          class="fixed bottom-5 right-5 z-[70] flex max-w-sm items-start gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl"
@@ -660,6 +791,8 @@
 @endsection
 
 @push('styles')
+<link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ asset('css/farmers.css') }}">
 <style>
     [x-cloak] { display: none !important; }
 
@@ -695,45 +828,12 @@
         box-shadow: 0 0 0 2px rgb(59 130 246 / 10%);
     }
 
-    .management-page { background: radial-gradient(circle at 92% 0%,rgba(11,31,58,.06),transparent 25%),#f5f8fc; }
-    .management-page .management-summary-card { border-color:#dbe4ee;background:#fff;color:#0b1f3a;transition:transform .15s ease,box-shadow .15s ease; }
-    .management-page .management-summary-card:hover { transform:translateY(-2px);box-shadow:0 12px 24px rgba(11,31,58,.12); }
-    .management-page .management-summary-card[class*="ring-blue-"] { background:#fff!important;border-color:#0b1f3a!important;color:#0b1f3a!important; }
-    .management-page .management-summary-card[class*="ring-blue-"] p { color:#0b1f3a!important; }
-    .management-page .management-summary-card > div > div:last-child { background:#0b1f3a!important;color:#fff!important;border-radius:.85rem; }
-    .management-page .management-summary-card > div > div:last-child [class*="text-"] { color:#fff!important; }
-    .management-page .management-summary-card [class*="text-blue-"],.management-page .management-summary-card [class*="text-emerald-"],.management-page .management-summary-card [class*="text-violet-"] { color:#0b1f3a!important; }
-    .management-page .management-summary-card[class*="ring-blue-"] [class*="text-"] { color:#0b1f3a!important; }
-    .management-page .overflow-hidden.rounded-xl.border { border-color:#dbe4ee;box-shadow:0 5px 20px rgba(15,23,42,.045); }
-    .management-page table { border-collapse:separate;border-spacing:0; }
-    .management-page table thead th { position:sticky;top:0;z-index:10;background:#0b1f3a!important;color:#fff!important;box-shadow:inset 0 -1px 0 #29486b; }
-    .management-page table tbody tr:nth-child(even) { background:#f2f6fb; }
-    .management-page table tbody tr:hover { background:#e5edf7; }
-    .management-page input:focus,.management-page select:focus,.management-page textarea:focus,.filter-input:focus,.bulk-input:focus { border-color:#0b1f3a!important;box-shadow:0 0 0 3px rgba(11,31,58,.13)!important;outline:none; }
-    .management-page .bg-blue-700,.management-page .bg-blue-600,.management-page .bg-\[\#0b1f3a\] { background:#0b1f3a!important;color:#fff!important; }
-    .management-page .text-blue-700,.management-page .text-blue-600,.management-page .text-emerald-700,.management-page .text-violet-600 { color:#0b1f3a!important; }
-    .management-page .bg-blue-50,.management-page .bg-emerald-50,.management-page .bg-violet-50 { background:#f1f5f9!important; }
-    .management-page .border-blue-500 { border-color:#0b1f3a!important; }
-    /* PCC-inspired dashboard styling aligned with Mating Attempts */
-    .management-page .management-summary-card,.semen-bull-page .dashboard-stat-card { border-top:4px solid #0b5e8b!important;border-radius:1rem!important;box-shadow:0 5px 18px rgba(15,45,67,.06)!important;transition:transform .16s ease,box-shadow .16s ease; }
-    .management-page .management-summary-card:nth-child(2),.semen-bull-page .dashboard-stat-card:nth-child(2) { border-top-color:#e87523!important; }
-    .management-page .management-summary-card:nth-child(3),.semen-bull-page .dashboard-stat-card:nth-child(3) { border-top-color:#25835b!important; }
-    .management-page .management-summary-card:nth-child(4),.semen-bull-page .dashboard-stat-card:nth-child(4) { border-top-color:#0786a5!important; }
-    .management-page .management-summary-card:hover,.semen-bull-page .dashboard-stat-card:hover { transform:translateY(-3px);box-shadow:0 14px 28px rgba(7,62,99,.13)!important; }
-    .management-page .management-summary-card > div > div:last-child,.semen-bull-page .dashboard-stat-icon { background:linear-gradient(145deg,#082d50,#0b6d9b)!important;color:#fff!important;border-radius:1rem;box-shadow:0 8px 18px rgba(7,62,99,.2); }
-    .management-page .management-summary-card:nth-child(2) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(2) .dashboard-stat-icon { background:linear-gradient(145deg,#a94b0b,#f28a32)!important; }
-    .management-page .management-summary-card:nth-child(3) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(3) .dashboard-stat-icon { background:linear-gradient(145deg,#176342,#38a36f)!important; }
-    .management-page .management-summary-card:nth-child(4) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(4) .dashboard-stat-icon { background:linear-gradient(145deg,#075785,#0798b6)!important; }
-    .management-page .management-summary-card > div > div:last-child [class*="text-"],.semen-bull-page .dashboard-stat-icon [class*="text-"] { color:#fff!important; }
-    .management-page .overflow-hidden.rounded-xl.border,.semen-bull-page .dashboard-panel { border-color:#dce6ed!important;border-radius:1rem!important;box-shadow:0 7px 24px rgba(15,45,67,.06)!important; }
-    .management-page table thead th,.semen-bull-page table thead th { background:#103c60!important;color:#fff!important;box-shadow:inset 0 -3px 0 #e8b22f; }
-    .management-page table tbody tr,.semen-bull-page table tbody tr { transition:background-color .14s ease; }
-    .management-page table tbody tr:hover,.semen-bull-page table tbody tr:hover { background:#f0f8fb!important; }
-    .management-page input:focus,.management-page select:focus,.management-page textarea:focus,.semen-bull-page input:focus,.semen-bull-page select:focus,.semen-bull-page textarea:focus { border-color:#0786a5!important;box-shadow:0 0 0 3px rgba(7,134,165,.14)!important; }</style>
+</style>
 @endpush
 
 
 @push('scripts')
+<script defer src="{{ asset('js/chart.umd.min.js') }}"></script>
 <script>
 const registerFarmerPage = () => {
     if (!window.Alpine || window.__cbedFarmerPageRegistered) return;
@@ -742,15 +842,38 @@ const registerFarmerPage = () => {
         farmers: [],
         cooperatives: [],
         currentPage: 1,
-        perPage: 15,
-        activeCard: '',
+        pageTableHeight: 0,
+        perPage: 10,
+        total: 0,
+        pages: 1,
+        sort: 'name',
+        direction: 'asc',
+        loadError: '',
+        directoryRequest: null,
+        analytics: null,
+        years: [],
+        locationFilters: ['province', 'municipality', 'barangay'],
+        locationOptions: {},
+        chartsAvailable: false,
 
         bulkModalOpen: false,
         viewModalOpen: false,
         editModalOpen: false,
         importModalOpen: false,
         isSavingEdit: false,
+        isSavingBulk: false,
+        duplicateReviewOpen: false,
+        duplicateReviewRequired: false,
+        duplicateReviewCanSkip: false,
+        duplicateVerified: false,
+        duplicateMatches: [],
+        duplicateDecision: null,
         editingFarmerId: null,
+        editOriginalSex: null,
+        editOriginalCivilStatus: '',
+        editFarmerName: '',
+        editRegion: '',
+        editSavedCooperative: null,
         editForm: {},
 
         selectedFarmer: null,
@@ -783,15 +906,11 @@ const registerFarmerPage = () => {
             'September', 'October', 'November', 'December'
         ],
 
-        filters: {
-            search: '',
-            year: '',
-            quarter: '',
-            month: '',
-            sex: '',
-            municipality: '',
-            dateFrom: '',
-            dateTo: ''
+        filters: {},
+        filterNames: {
+            search: 'Search', province: 'Province', municipality: 'Municipality',
+            barangay: 'Barangay', cooperative: 'Cooperative', sex: 'Sex', animals: 'Registered Carabaos',
+            year: 'Year', quarter: 'Quarter', month: 'Month', dateFrom: 'From', dateTo: 'To'
         },
 
         // --------------------------------------------------
@@ -799,6 +918,14 @@ const registerFarmerPage = () => {
         // --------------------------------------------------
 
         async init() {
+            const params = new URLSearchParams(window.location.search);
+            this.filters = Object.fromEntries(Object.keys(this.filterNames).map(key => [key, params.get(key) || '']));
+            this.currentPage = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
+            const size = Number(params.get('per_page'));
+            if ([10, 25, 50, 100].includes(size)) this.perPage = size;
+            const sort = params.get('sort');
+            if (this.sortKeys.includes(sort)) this.sort = sort;
+            this.direction = params.get('direction') === 'desc' ? 'desc' : 'asc';
             this.api = {
                 index: this.$root.dataset.farmerIndexUrl,
                 store: this.$root.dataset.farmerStoreUrl,
@@ -836,18 +963,61 @@ const registerFarmerPage = () => {
             const payload = await response.json().catch(() => ({}));
 
             if (!response.ok) {
+                if (response.status === 409 && payload.duplicate_confirmation && Array.isArray(payload.duplicate_review)) {
+                    return payload;
+                }
                 const validationErrors = payload.errors
                     ? Object.values(payload.errors).flat().join(' ')
                     : '';
 
                 throw new Error(
-                    payload.message ||
                     validationErrors ||
+                    payload.message ||
                     `Request failed (${response.status})`
                 );
             }
 
             return payload;
+        },
+
+        async requestFarmerWrite(url, options) {
+            const form = options.body instanceof FormData;
+            const body = form ? options.body : JSON.parse(options.body);
+            while (true) {
+                const payload = await this.request(url, { ...options, body: form ? body : JSON.stringify(body) });
+                if (!payload.duplicate_confirmation) {
+                    if (payload.duplicate_notices?.length) this.openDuplicateReview(payload.duplicate_notices, false);
+                    return payload;
+                }
+                this.openDuplicateReview(payload.duplicate_review, true, form);
+                const decision = await new Promise(resolve => { this.duplicateDecision = resolve; });
+                if (!decision) return null;
+                if (form) {
+                    body.set('duplicate_confirmation', payload.duplicate_confirmation);
+                    if (decision === 'skip') body.set('duplicate_action', 'skip');
+                    else body.delete('duplicate_action');
+                } else {
+                    body.duplicate_confirmation = payload.duplicate_confirmation;
+                }
+            }
+        },
+
+        openDuplicateReview(matches, required, canSkip = false) {
+            this.duplicateMatches = matches;
+            this.duplicateReviewRequired = required;
+            this.duplicateReviewCanSkip = canSkip;
+            this.duplicateVerified = false;
+            this.duplicateReviewOpen = true;
+            this.$nextTick(() => this.$refs.duplicateClose.focus());
+        },
+
+        closeDuplicateReview(decision) {
+            if (decision === 'save' && !this.duplicateVerified) return;
+            if (decision === 'skip' && !this.duplicateReviewCanSkip) return;
+            const resolve = this.duplicateDecision;
+            this.duplicateDecision = null;
+            this.duplicateReviewOpen = false;
+            if (resolve) resolve(decision);
         },
 
         // --------------------------------------------------
@@ -884,6 +1054,7 @@ const registerFarmerPage = () => {
         normalizeFarmer(row) {
             return {
                 ...row,
+                region: row.directory_region ?? row.region,
 
                 db_id: row.id ?? row.db_id ?? row.database_id,
 
@@ -900,7 +1071,7 @@ const registerFarmerPage = () => {
                     row.cooperative ||
                     '',
 
-                registration_date: String(row.registration_date || row.created_at || '').slice(0, 10),
+                registration_date: String(row.directory_registration_date || row.registration_date || row.created_at || '').slice(0, 10),
 
                 birthday: row.birthday
                     ? String(row.birthday).slice(0, 10)
@@ -908,33 +1079,47 @@ const registerFarmerPage = () => {
             };
         },
 
-        async loadFarmers(announce = false) {
+        async loadFarmers(announce = false, refreshAnalytics = false) {
+            this.directoryRequest?.abort();
+            const controller = new AbortController();
+            this.directoryRequest = controller;
             this.isLoading = true;
+            this.loadError = '';
 
             try {
-                const payload = await this.request(this.api.index);
+                const url = this.directoryUrl();
+                if (!this.analytics || refreshAnalytics) url.searchParams.set('analytics', '1');
+                const payload = await this.request(url, { signal: controller.signal });
+                if (controller.signal.aborted) return;
 
-                // FarmerController::data() returns { success, farmers }.
-                const rows = Array.isArray(payload) ? payload : (payload?.farmers ?? payload?.data);
-                if (!Array.isArray(rows)) throw new Error('The server did not return a list of farmers.');
+                this.farmers = payload.farmers.map(row => this.normalizeFarmer(row));
+                this.total = payload.total;
+                this.pages = payload.pages;
+                this.currentPage = payload.page;
+                this.locationOptions = payload.options;
+                if (this.pageTableHeight) {
+                    this.$nextTick(() => { this.$refs.tableScroll.scrollTop = 0; });
+                }
 
-                this.farmers = rows.map(row =>
-                    this.normalizeFarmer(row)
-                );
+                const location = new URL(window.location.href);
+                location.searchParams.delete('region');
+                const filterParams = this.directoryParams();
+                for (const key of [...Object.keys(this.filters), 'page', 'per_page', 'sort', 'direction']) {
+                    if (filterParams.has(key)) location.searchParams.set(key, filterParams.get(key));
+                    else location.searchParams.delete(key);
+                }
+                window.history.replaceState(window.history.state, '', location);
 
-                this.currentPage = Math.min(
-                    this.currentPage,
-                    this.totalPages()
-                );
+                if (payload.analytics) {
+                    this.analytics = payload.analytics;
+                    this.years = payload.years;
+                    this.$nextTick(() => this.renderCharts());
+                }
                 if (announce) this.$dispatch('cbed-data-status');
             } catch (error) {
-                console.error('Farmer loading error:', error);
-
-                this.notify(
-                    'Unable to load farmers: ' + error.message
-                );
+                if (!controller.signal.aborted) this.loadError = 'Unable to load farmers: ' + error.message;
             } finally {
-                this.isLoading = false;
+                if (!controller.signal.aborted) this.isLoading = false;
             }
         },
 
@@ -1379,11 +1564,27 @@ const registerFarmerPage = () => {
         // --------------------------------------------------
 
         farmerName(farmer) {
-            return [
-                farmer.first_name,
-                farmer.middle_name,
-                farmer.last_name
-            ].filter(Boolean).join(' ');
+            const { first, last } = this.farmerNameParts(farmer);
+            const givenNames = [first, String(farmer.middle_name ?? '').trim()].filter(Boolean).join(' ');
+            return [last, givenNames].filter(Boolean).join(', ');
+        },
+
+        farmerNameParts(farmer) {
+            const first = String(farmer.first_name ?? '').trim();
+            const last = String(farmer.last_name ?? '').trim();
+            const legacyName = !first && /^([^,]+),\s*([^,]+)$/.exec(last);
+            if (legacyName && legacyName[1].trim() && legacyName[2].trim()) {
+                return { first: legacyName[2].trim(), last: legacyName[1].trim() };
+            }
+            return { first, last };
+        },
+
+        formatFarmerDate(value) {
+            const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+            if (!parts) return '—';
+            const [, year, month, day] = parts;
+            const monthName = this.months[Number(month) - 1];
+            return monthName && Number(day) ? `${Number(day)}-${monthName.slice(0, 3)}-${year.slice(-2)}` : '—';
         },
 
         age(birthday) {
@@ -1419,256 +1620,186 @@ const registerFarmerPage = () => {
         // SEARCH AND FILTERS
         // --------------------------------------------------
 
-        filteredFarmers() {
-            const query = this.filters.search.trim().toLowerCase();
+        sortKeys: ['id', 'name', 'sex', 'birthday', 'age', 'civil_status', 'position', 'barangay',
+            'municipality', 'province', 'district', 'region', 'cooperative', 'registration'],
 
-            return this.farmers
-                .filter(farmer => {
-                    const searchable = [
-                        this.farmerName(farmer),
-                        farmer.id,
-                        farmer.sex,
-                        farmer.civil_status,
-                        farmer.position,
-                        farmer.cell_number,
-                        farmer.occupation,
-                        farmer.spouse_name,
-                        farmer.spouse_occupation,
-                        farmer.barangay,
-                        farmer.municipality,
-                        farmer.province,
-                        farmer.cooperative
-                    ].join(' ').toLowerCase();
-
-                    if (query && !searchable.includes(query)) {
-                        return false;
-                    }
-
-                    if (
-                        this.filters.sex &&
-                        farmer.sex !== this.filters.sex
-                    ) {
-                        return false;
-                    }
-
-                    if (
-                        this.filters.municipality === '__has_municipality__' &&
-                        !(farmer.municipality || '').trim()
-                    ) {
-                        return false;
-                    }
-
-                    if (
-                        this.filters.municipality &&
-                        this.filters.municipality !== '__has_municipality__' &&
-                        (farmer.municipality || '').trim() !==
-                            this.filters.municipality
-                    ) {
-                        return false;
-                    }
-
-                    const date = farmer.registration_date || '';
-
-                    if (
-                        this.filters.year &&
-                        date.slice(0, 4) !== this.filters.year
-                    ) {
-                        return false;
-                    }
-
-                    if (
-                        this.filters.month &&
-                        Number(date.slice(5, 7)) !==
-                            Number(this.filters.month)
-                    ) {
-                        return false;
-                    }
-
-                    if (
-                        this.filters.quarter &&
-                        Math.ceil(Number(date.slice(5, 7)) / 3) !==
-                            Number(this.filters.quarter)
-                    ) {
-                        return false;
-                    }
-
-                    if (
-                        this.filters.dateFrom &&
-                        (!date || date < this.filters.dateFrom)
-                    ) {
-                        return false;
-                    }
-
-                    if (
-                        this.filters.dateTo &&
-                        (!date || date > this.filters.dateTo)
-                    ) {
-                        return false;
-                    }
-
-                    return true;
-                })
-                .sort((a, b) =>
-                    this.farmerName(a).localeCompare(
-                        this.farmerName(b)
-                    )
-                );
+        directoryParams() {
+            const params = new URLSearchParams();
+            for (const [key, value] of Object.entries(this.filters)) {
+                if (value.trim()) params.set(key, value.trim());
+            }
+            if (this.currentPage > 1) params.set('page', this.currentPage);
+            if (this.perPage !== 10) params.set('per_page', this.perPage);
+            if (this.sort !== 'name') params.set('sort', this.sort);
+            if (this.direction !== 'asc') params.set('direction', this.direction);
+            return params;
         },
 
-        paginatedFarmers() {
-            const start = (this.currentPage - 1) * this.perPage;
-
-            return this.filteredFarmers().slice(
-                start,
-                start + this.perPage
-            );
+        directoryUrl() {
+            const url = new URL(this.api.index, window.location.origin);
+            url.search = this.directoryParams().toString();
+            url.searchParams.set('directory', '1');
+            return url;
         },
 
-        totalPages() {
-            return Math.max(
-                1,
-                Math.ceil(
-                    this.filteredFarmers().length / this.perPage
-                )
-            );
+        sortBy(key) {
+            this.direction = this.sort === key && this.direction === 'asc' ? 'desc' : 'asc';
+            this.sort = key;
+            this.refreshDirectory();
         },
 
-        availableYears() {
-            return [
-                ...new Set(
-                    this.farmers
-                        .map(farmer => farmer.registration_date)
-                        .filter(Boolean)
-                        .map(date => date.slice(0, 4))
-                )
-            ].sort((a, b) => Number(b) - Number(a));
+        goToPage(page) {
+            const nextPage = Math.max(1, Math.min(page, this.pages));
+            if (nextPage === this.currentPage) return;
+            this.pageTableHeight = this.$refs.tableScroll.offsetHeight;
+            this.currentPage = nextPage;
+            return this.loadFarmers();
         },
 
-        availableMunicipalities() {
-            return [
-                ...new Set(
-                    this.farmers
-                        .map(farmer =>
-                            (farmer.municipality || '').trim()
-                        )
-                        .filter(Boolean)
-                )
-            ].sort((a, b) => a.localeCompare(b));
+        refreshDirectory() {
+            this.pageTableHeight = 0;
+            this.currentPage = 1;
+            return this.loadFarmers();
         },
 
-        // --------------------------------------------------
-        // SUMMARY CARDS
-        // --------------------------------------------------
-
-        summaryCards() {
-            const records = this.filteredFarmers();
-
-            const maleCount = records.filter(
-                farmer => (farmer.sex || '').toLowerCase() === 'male'
-            ).length;
-
-            const femaleCount = records.filter(
-                farmer => (farmer.sex || '').toLowerCase() === 'female'
-            ).length;
-
-            const municipalityCount = new Set(
-                records
-                    .map(farmer =>
-                        (farmer.municipality || '').trim()
-                    )
-                    .filter(Boolean)
-            ).size;
-
-            return [
-                {
-                    key: 'all',
-                    label: 'Total Farmers',
-                    value: records.length,
-                    note: 'Number of farmers currently shown in the table',
-                    icon: 'fa-solid fa-users',
-                    iconBg: 'bg-blue-50',
-                    iconColor: 'text-blue-700'
-                },
-                {
-                    key: 'male',
-                    label: 'Male Farmers',
-                    value: maleCount,
-                    note: 'Male farmers in filtered results',
-                    icon: 'fa-solid fa-person',
-                    iconBg: 'bg-indigo-50',
-                    iconColor: 'text-indigo-700'
-                },
-                {
-                    key: 'female',
-                    label: 'Female Farmers',
-                    value: femaleCount,
-                    note: 'Female farmers in filtered results',
-                    icon: 'fa-solid fa-person-dress',
-                    iconBg: 'bg-pink-50',
-                    iconColor: 'text-pink-700'
-                },
-                {
-                    key: 'municipalities',
-                    label: 'Municipalities',
-                    value: municipalityCount,
-                    note: 'Distinct municipalities in filtered results',
-                    icon: 'fa-solid fa-map-location-dot',
-                    iconBg: 'bg-emerald-50',
-                    iconColor: 'text-emerald-700'
-                }
-            ];
-        },
-
-        applyCardFilter(key) {
-            if (this.activeCard === key) {
-                this.activeCard = '';
-
-                if (key === 'male' || key === 'female') {
-                    this.filters.sex = '';
-                }
-
-                if (key === 'municipalities') {
-                    this.filters.municipality = '';
-                }
-            } else {
-                this.activeCard = key;
-
-                if (key === 'all') {
-                    this.filters.sex = '';
-                    this.filters.municipality = '';
-                } else if (key === 'male') {
-                    this.filters.sex = 'Male';
-                    this.filters.municipality = '';
-                } else if (key === 'female') {
-                    this.filters.sex = 'Female';
-                    this.filters.municipality = '';
-                } else if (key === 'municipalities') {
-                    this.filters.municipality = '__has_municipality__';
+        setFilter(key, value) {
+            if (value === this.filters[key]) return;
+            this.filters[key] = value;
+            const index = this.locationFilters.indexOf(key);
+            if (index >= 0) {
+                for (const child of this.locationFilters.slice(index + 1)) {
+                    this.filters[child] = '';
+                    this.locationOptions[child] = [];
                 }
             }
-
-            this.currentPage = 1;
+            this.refreshDirectory();
         },
 
         resetFilters() {
-            this.filters = {
-                search: '',
-                year: '',
-                quarter: '',
-                month: '',
-                sex: '',
-                municipality: '',
-                dateFrom: '',
-                dateTo: ''
-            };
+            this.filters = Object.fromEntries(Object.keys(this.filterNames).map(key => [key, '']));
+            this.refreshDirectory();
+        },
 
-            this.activeCard = '';
-            this.currentPage = 1;
+        statActive(key) {
+            if (key === 'registered') return this.filters.animals === 'with';
+            if (key === 'male' || key === 'female') return this.filters.sex?.toLowerCase() === key;
+            return null;
+        },
+
+        applyStat(key) {
+            if (key === 'total') {
+                this.resetFilters();
+            } else if (key === 'registered') {
+                this.setFilter('animals', this.statActive(key) ? '' : 'with');
+            } else {
+                this.setFilter('sex', this.statActive(key) ? '' : key[0].toUpperCase() + key.slice(1));
+            }
+        },
+
+        filterOptions(key, search = '') {
+            let items = this.locationOptions[key] || [];
+            if (key === 'cooperative') {
+                items = this.cooperatives.map(cooperative => ({
+                    value: String(cooperative.id),
+                    label: cooperative.cooperative_name
+                }));
+            } else if (key === 'year') {
+                items = this.years;
+            } else if (key === 'sex') {
+                items = ['Male', 'Female'];
+            } else if (key === 'animals') {
+                items = [{ value: 'with', label: 'With registered carabaos' }, { value: 'without', label: 'Without registered carabaos' }];
+            } else if (key === 'municipality') {
+                items = [{ value: '__has_municipality__', label: 'Has municipality recorded' }, ...items];
+            }
+            return items.map(item => typeof item === 'object' ? item : { value: String(item), label: String(item) })
+                .filter(option => option.label.toLowerCase().includes(search.trim().toLowerCase()));
+        },
+
+        filterLabel(key) {
+            const value = this.filters[key];
+            if (key === 'month' && value) return this.months[Number(value) - 1] || value;
+            if (key === 'quarter' && value) return 'Q' + value;
+            return this.filterOptions(key).find(option => option.value === value)?.label || value || '';
+        },
+
+        formatCount(value) {
+            return Number(value || 0).toLocaleString();
+        },
+
+        sexBreakdown() {
+            const { total, male, female } = this.analytics || {};
+            return [
+                { label: 'Male', total: male, color: '#002366' },
+                { label: 'Female', total: female, color: '#f5b800' },
+                { label: 'Unspecified', total: total - male - female, color: '#cbd5e1' }
+            ].filter(row => row.total > 0);
+        },
+
+        renderCharts() {
+            const Chart = window.Chart;
+            if (!Chart) return;
+            this.chartsAvailable = true;
+            const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            this.$nextTick(() => {
+                const create = (element, config) => {
+                    Chart.getChart(element)?.destroy();
+                    new Chart(element, config);
+                };
+                if (this.analytics.total) {
+                    const sex = this.sexBreakdown();
+                    create(this.$refs.sexChart, {
+                        type: 'doughnut',
+                        data: {
+                            labels: sex.map(row => row.label),
+                            datasets: [{ data: sex.map(row => row.total), backgroundColor: sex.map(row => row.color), borderColor: '#fff', borderWidth: 3 }]
+                        },
+                        options: { cutout: '74%', maintainAspectRatio: false, animation: motion ? undefined : false, plugins: { legend: { display: false } } }
+                    });
+                }
+                for (const key of ['cooperatives', 'provinces']) {
+                    const rows = this.analytics[key].slice(0, 6);
+                    if (!rows.length) continue;
+                    create(this.$refs[key + 'Chart'], {
+                        type: 'bar',
+                        data: {
+                            labels: rows.map(row => row.label || 'Not recorded'),
+                            datasets: [{ label: 'Farmers', data: rows.map(row => row.total), backgroundColor: '#002366', borderRadius: 6, maxBarThickness: 18 }]
+                        },
+                        options: {
+                            indexAxis: 'y', maintainAspectRatio: false, animation: motion ? undefined : false,
+                            plugins: { legend: { display: false } },
+                            scales: {
+                                x: { beginAtZero: true, ticks: { precision: 0 } },
+                                y: { grid: { display: false }, ticks: { callback(value) {
+                                    const label = this.getLabelForValue(value);
+                                    return label.length > 18 ? label.slice(0, 17) + '…' : label;
+                                } } }
+                            }
+                        }
+                    });
+                }
+            });
+        },
+
+        async exportRows() {
+            const url = this.directoryUrl();
+            url.searchParams.set('export', '1');
+            const payload = await this.request(url);
+            return payload.farmers.map(row => this.normalizeFarmer(row));
         },
 
         // --------------------------------------------------
         // VIEW FARMER
         // --------------------------------------------------
+
+        runFarmerAction(action, farmer) {
+            switch (action) {
+                case 'view': return this.viewFarmer(farmer);
+                case 'edit': return this.editFarmer(farmer);
+                case 'delete': return this.deleteFarmer(farmer);
+            }
+        },
 
         viewFarmer(farmer) {
             this.selectedFarmer = { ...farmer };
@@ -1681,12 +1812,15 @@ const registerFarmerPage = () => {
             }
 
             const farmer = this.selectedFarmer;
+            const name = this.farmerNameParts(farmer);
 
             return [
                 { label: 'Farmer ID', value: farmer.id },
                 { label: 'Full Name', value: this.farmerName(farmer) },
+                { label: 'First Name', value: name.first },
+                { label: 'Last Name', value: name.last },
                 { label: 'Sex', value: farmer.sex },
-                { label: 'Birthday', value: farmer.birthday },
+                { label: 'Birthday', value: this.formatFarmerDate(farmer.birthday) },
                 { label: 'Age', value: this.age(farmer.birthday) },
                 { label: 'Cell Number', value: farmer.cell_number },
                 { label: 'Civil Status', value: farmer.civil_status },
@@ -1697,8 +1831,10 @@ const registerFarmerPage = () => {
                 { label: 'Barangay', value: farmer.barangay },
                 { label: 'Municipality', value: farmer.municipality },
                 { label: 'Province', value: farmer.province },
+                { label: 'District', value: farmer.district },
+                { label: 'Region', value: farmer.region },
                 { label: 'Cooperative / Association', value: farmer.cooperative },
-                { label: 'Date Register', value: farmer.registration_date }
+                { label: 'Date Register', value: this.formatFarmerDate(farmer.registration_date) }
             ];
         },
 
@@ -1707,6 +1843,7 @@ const registerFarmerPage = () => {
         // --------------------------------------------------
 
         async saveBulkFarmers() {
+            if (this.isSavingBulk) return;
             const validRows = [];
             const invalidRows = [];
 
@@ -1749,8 +1886,9 @@ const registerFarmerPage = () => {
                 return;
             }
 
+            this.isSavingBulk = true;
             try {
-                const payload = await this.request(this.api.bulk, {
+                const payload = await this.requestFarmerWrite(this.api.bulk, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -1779,10 +1917,10 @@ const registerFarmerPage = () => {
                     })
                 });
 
+                if (!payload) return;
                 this.bulkModalOpen = false;
 
-                await this.loadFarmers();
-                this.resetFilters();
+                await this.loadFarmers(false, true);
 
                 this.notify(
                     (payload.count ?? validRows.length) +
@@ -1794,6 +1932,8 @@ const registerFarmerPage = () => {
                 this.notify(
                     'Unable to save farmers: ' + error.message
                 );
+            } finally {
+                this.isSavingBulk = false;
             }
         },
 
@@ -1866,6 +2006,13 @@ const registerFarmerPage = () => {
         // EDIT FARMER
         // --------------------------------------------------
 
+        editCooperativeOptions() {
+            const saved = this.editSavedCooperative;
+            return saved && !this.cooperatives.some(cooperative => cooperative.id === saved.id)
+                ? [saved, ...this.cooperatives]
+                : this.cooperatives;
+        },
+
         editFarmer(farmer) {
             const databaseId = farmer.db_id ?? farmer.database_id ?? farmer.id_db;
 
@@ -1911,10 +2058,18 @@ const registerFarmerPage = () => {
                 editCooperativeId = cooperativeMatch?.id || '';
             }
 
+            this.editOriginalSex = farmer.sex;
+            this.editOriginalCivilStatus = farmer.civil_status || '';
+            this.editFarmerName = this.farmerName(farmer);
+            this.editRegion = farmer.region || '—';
+            this.editSavedCooperative = editCooperativeId
+                ? { id: String(editCooperativeId), cooperative_name: rawCooperativeText || String(editCooperativeId) }
+                : null;
+            const name = this.farmerNameParts(farmer);
             this.editForm = {
-                first_name: farmer.first_name || '',
+                first_name: name.first,
                 middle_name: farmer.middle_name || '',
-                last_name: farmer.last_name || '',
+                last_name: name.last,
                 sex: ['Male', 'Female'].includes(farmer.sex) ? farmer.sex : '',
                 birthday: farmer.birthday ? String(farmer.birthday).slice(0, 10) : '',
                 cell_number: farmer.cell_number || '',
@@ -1932,6 +2087,7 @@ const registerFarmerPage = () => {
                 barangay: farmer.barangay || '',
                 municipality: farmer.municipality || '',
                 province: farmer.province || '',
+                district: farmer.district || '',
                 registration_date: farmer.registration_date
                     ? String(farmer.registration_date).slice(0, 10)
                     : ''
@@ -1953,19 +2109,19 @@ const registerFarmerPage = () => {
             const form = { ...this.editForm };
 
             if (
-                !String(form.first_name || '').trim() ||
                 !String(form.last_name || '').trim() ||
-                !['Male', 'Female'].includes(form.sex) ||
                 !form.registration_date
             ) {
                 this.notify(
-                    'Complete First Name, Last Name, Sex, and Registration Date.'
+                    'Complete Last Name and Registration Date.'
                 );
                 return;
             }
 
             try {
                 form.first_name = String(form.first_name).trim();
+                if (!form.sex && !['Male', 'Female', null, undefined, ''].includes(this.editOriginalSex)) delete form.sex;
+                else form.sex = form.sex || null;
                 form.middle_name = String(form.middle_name || '').trim() || null;
                 form.last_name = String(form.last_name).trim();
                 form.cooperative_id = this.normalizeCooperativeId(
@@ -1981,7 +2137,7 @@ const registerFarmerPage = () => {
                     request_url: `${this.api.update}/${this.editingFarmerId}`
                 });
 
-                await this.request(
+                const payload = await this.requestFarmerWrite(
                     `${this.api.update}/${encodeURIComponent(this.editingFarmerId)}`,
                     {
                         method: 'PUT',
@@ -1990,8 +2146,9 @@ const registerFarmerPage = () => {
                     }
                 );
 
+                if (!payload) return;
                 this.editModalOpen = false;
-                await this.loadFarmers();
+                await this.loadFarmers(false, true);
                 this.notify('Farmer record updated successfully.');
             } catch (error) {
                 console.error('Farmer update error:', error);
@@ -2021,12 +2178,8 @@ const registerFarmerPage = () => {
                     }
                 );
 
-                await this.loadFarmers();
+                await this.loadFarmers(false, true);
 
-                this.currentPage = Math.min(
-                    this.currentPage,
-                    this.totalPages()
-                );
 
                 this.notify('Farmer record deleted.');
             } catch (error) {
@@ -2117,25 +2270,15 @@ const registerFarmerPage = () => {
                 formData.append('file', this.importFile);
                 formData.append('cooperative_id', this.importCooperativeId);
 
-                const response = await fetch(this.api.import, {
+                const payload = await this.requestFarmerWrite(this.api.import, {
                     method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': this.csrf()
-                    },
                     body: formData
                 });
-
-                const payload = await response.json().catch(() => ({}));
-                if (!response.ok || payload.success !== true) {
-                    let message = payload.message || 'Excel import failed.';
-                    if (payload.errors) {
-                        const details = Object.values(payload.errors).flat().join('\n');
-                        if (details) message += '\n' + details;
-                    }
-                    throw new Error(message);
+                if (!payload) {
+                    this.importMessage = 'Review canceled. The workbook was not imported.';
+                    return;
                 }
+                if (payload.success !== true) throw new Error(payload.message || 'Excel import failed.');
 
                 this.importMessage = payload.message || `${payload.count ?? 0} farmer record(s) imported successfully.`;
                 this.importReady = false;
@@ -2144,7 +2287,7 @@ const registerFarmerPage = () => {
                 const input = this.$root.querySelector('input[type="file"][accept*=".xlsx"]');
                 if (input) input.value = '';
 
-                await this.loadFarmers();
+                await this.loadFarmers(false, true);
                 this.resetFilters();
                 this.currentPage = 1;
                 this.notify(this.importMessage);
@@ -2169,7 +2312,7 @@ const registerFarmerPage = () => {
                 '"';
         },
 
-        exportCSV() {
+        async exportCSV() {
             const headers = [
                 'farmer_code',
                 'last_name',
@@ -2190,7 +2333,12 @@ const registerFarmerPage = () => {
                 'registration_date'
             ];
 
-            const rows = this.filteredFarmers().map(farmer =>
+            const farmers = await this.exportRows().catch(error => {
+                this.notify('Unable to export farmer records: ' + error.message);
+                return null;
+            });
+            if (!farmers) return;
+            const rows = farmers.map(farmer =>
                 headers.map(header =>
                     this.csvEscape(
                         header === 'farmer_code'
@@ -2229,8 +2377,19 @@ const registerFarmerPage = () => {
         // PDF / PRINT REPORT
         // --------------------------------------------------
 
-        downloadPDFReport() {
-            const rows = this.filteredFarmers();
+        async downloadPDFReport() {
+            const reportWindow = window.open('', '_blank');
+            if (!reportWindow) {
+                this.notify('Allow pop-ups to create the report.');
+                return;
+            }
+            reportWindow.document.body.textContent = 'Loading farmer records…';
+            const rows = await this.exportRows().catch(error => {
+                reportWindow.close();
+                this.notify('Unable to load farmer records: ' + error.message);
+                return null;
+            });
+            if (!rows) return;
 
             const html = `
                 <html>
@@ -2286,7 +2445,7 @@ const registerFarmerPage = () => {
                                     <td>${this.escapeHTML(farmer.barangay)}</td>
                                     <td>${this.escapeHTML(farmer.municipality)}</td>
                                     <td>${this.escapeHTML(farmer.province)}</td>
-                                    <td>${this.escapeHTML(farmer.registration_date)}</td>
+                                    <td>${this.escapeHTML(this.formatFarmerDate(farmer.registration_date))}</td>
                                 </tr>
                             `).join('')}
                         </tbody>
@@ -2302,13 +2461,8 @@ const registerFarmerPage = () => {
                 </html>
             `;
 
-            const reportWindow = window.open('', '_blank');
-
-            if (!reportWindow) {
-                this.notify('Allow pop-ups to create the report.');
-                return;
-            }
-
+            if (reportWindow.closed) return;
+            reportWindow.document.open();
             reportWindow.document.write(html);
             reportWindow.document.close();
         },

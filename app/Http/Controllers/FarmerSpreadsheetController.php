@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\FarmerDuplicateReview;
 use App\Support\FarmerImportAddress;
 use App\Support\ImportAcquisition;
 use App\Support\SpreadsheetWorksheetReader;
@@ -35,11 +36,13 @@ class FarmerSpreadsheetController extends Controller
         ]);
     }
 
-    public function import(Request $request)
+    public function import(Request $request, FarmerDuplicateReview $duplicates)
     {
         $validated = $request->validate([
             'cooperative_id' => ['required', 'integer', 'exists:cooperatives,id'],
             'file' => ['required', 'file', 'mimes:xlsx,xls,xlsm', 'max:20480'],
+            'duplicate_confirmation' => ['nullable', 'string', 'size:64'],
+            'duplicate_action' => ['nullable', 'in:skip'],
         ]);
 
         abort_unless(
@@ -56,7 +59,7 @@ class FarmerSpreadsheetController extends Controller
         abort_if($headerIndex === null, 422, 'Could not find farmer name headers. Use Farmer Name, or separate first_name and last_name columns.');
 
         $records = [];
-        foreach (array_slice($rows, $headerIndex + 1) as $values) {
+        foreach (array_slice($rows, $headerIndex + 1, null, true) as $index => $values) {
             $get = fn (array $keys) => $this->firstValue($values, $headers, $keys);
             $fullName = $get(['farmer name', 'name of farmer', 'farmer recipient', 'name']);
             $first = $get(['first name', 'firstname']);
@@ -81,6 +84,7 @@ class FarmerSpreadsheetController extends Controller
                 'position' => $get(['position']) ?: null,
                 'spouse_name' => $get(['spouse name']) ?: null,
                 'spouse_occupation' => $get(['spouse occupation']) ?: null,
+                '_review_row' => $index + 1,
                 '_sort_name' => trim($last.' '.$first.' '.$middle),
                 ...FarmerImportAddress::fromHeaders($get),
                 'acquisition_date' => $this->date($get(ImportAcquisition::DATE_HEADERS)),
@@ -91,81 +95,55 @@ class FarmerSpreadsheetController extends Controller
         abort_if(! count($records), 422, 'No farmer names were found in the selected workbook.');
         usort($records, fn ($a, $b) => strnatcasecmp($this->normalize($a['_sort_name']), $this->normalize($b['_sort_name'])));
 
+        $book->disconnectWorksheets();
         $cooperativeId = (int) $validated['cooperative_id'];
-        $created = 0;
-        $skipped = 0;
-        $updated = 0;
-        $firstCode = null;
-        $lastCode = null;
-
-        DB::transaction(function () use ($records, $cooperativeId, &$created, &$skipped, &$updated, &$firstCode, &$lastCode) {
+        $records = array_map(fn ($record) => [...$record, 'cooperative_id' => $cooperativeId], $records);
+        [$notices, $firstCode, $lastCode, $skipped] = DB::transaction(function () use ($records, $cooperativeId, $duplicates, $validated) {
             DB::table('cooperatives')->where('id', $cooperativeId)->lockForUpdate()->first();
+            $review = $duplicates->check($records, $validated['duplicate_confirmation'] ?? null);
+            $skippedRows = ($validated['duplicate_action'] ?? null) === 'skip' ? array_flip($review['flagged_rows']) : [];
             $sequence = (int) DB::table('farmers')->where('cooperative_id', $cooperativeId)->max('cooperative_sequence');
-            $existingRows = DB::table('farmers')->where('cooperative_id', $cooperativeId)->get(['id', 'first_name', 'middle_name', 'last_name', 'farmer_code', 'cooperative_sequence', ...array_keys(FarmerImportAddress::HEADERS), ...ImportAcquisition::FIELDS]);
-            $existingNames = [];
-            foreach ($existingRows as $farmer) {
-                $sequence = max($sequence, (int) ($farmer->cooperative_sequence ?? 0));
-                $prefix = $cooperativeId.'-';
-                if (str_starts_with((string) $farmer->farmer_code, $prefix)) {
-                    $suffix = substr((string) $farmer->farmer_code, strlen($prefix));
-                    if (ctype_digit($suffix)) $sequence = max($sequence, (int) $suffix);
-                }
-                $existingNames[$this->normalize(trim($farmer->last_name.' '.$farmer->first_name.' '.$farmer->middle_name))] = $farmer;
-                $existingNames[$this->normalize(trim($farmer->first_name.' '.$farmer->middle_name.' '.$farmer->last_name))] = $farmer;
-            }
-
+            $firstCode = $lastCode = null;
             foreach ($records as $record) {
-                $sortName = $record['_sort_name'];
-                unset($record['_sort_name']);
-                $key = $this->normalize($sortName);
-                if (isset($existingNames[$key])) {
-                    $farmer = $existingNames[$key];
-                    $changes = [];
-                    foreach (array_keys(FarmerImportAddress::HEADERS) as $field) {
-                        if ($record[$field] !== null && $record[$field] !== $farmer->$field) {
-                            $changes[$field] = $record[$field];
-                        }
-                    }
-                    $changes += ImportAcquisition::updates(array_intersect_key($record, array_flip(ImportAcquisition::FIELDS)), $farmer);
-                    if ($changes) {
-                        DB::table('farmers')->where('id', $farmer->id)->update($changes + ['updated_at' => now()]);
-                        foreach ($changes as $field => $value) $farmer->$field = $value;
-                        $updated++;
-                    } else {
-                        $skipped++;
-                    }
+                if (isset($skippedRows[$record['_review_row']])) {
                     continue;
                 }
-
-                $sequence++;
-                $code = $cooperativeId.'-'.$sequence;
-                $record['cooperative_id'] = $cooperativeId;
-                $record['cooperative_sequence'] = $sequence;
-                $record['farmer_code'] = $code;
-                $record['created_at'] = now();
-                $record['updated_at'] = now();
-                $record['id'] = DB::table('farmers')->insertGetId($record);
-                $existingNames[$key] = (object) $record;
-                $created++;
+                unset($record['_review_row'], $record['_sort_name']);
+                do {
+                    $sequence++;
+                    $code = $cooperativeId.'-'.$sequence;
+                } while (DB::table('farmers')->where('farmer_code', $code)->exists());
+                DB::table('farmers')->insert($record + [
+                    'cooperative_sequence' => $sequence,
+                    'farmer_code' => $code,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
                 $firstCode ??= $code;
                 $lastCode = $code;
             }
-        });
 
-        $book->disconnectWorksheets();
+            $notices = array_values(array_filter($review['notices'], fn ($entry) =>
+                ! isset($skippedRows[$entry['incoming']['row']]) && ! isset($skippedRows[$entry['match']['row']])
+            ));
 
-        $request->attributes->set('activity_import_totals', [
-            'successful' => $created + $updated,
-            'skipped' => $skipped,
-            'cooperative_id' => $cooperativeId,
+            return [$notices, $firstCode, $lastCode, count($skippedRows)];
+        }, 3);
+
+        $created = count($records) - $skipped;
+        $request->attributes->set('activity_import_totals', ['successful' => $created, 'skipped' => $skipped]);
+        $message = "Imported {$created} farmer(s).";
+        if ($skipped) $message .= " Skipped {$skipped} flagged row(s).";
+        if ($firstCode) {
+            $message .= ' New Farmer IDs: '.$firstCode.($lastCode !== $firstCode ? " to {$lastCode}" : '').'.';
+        }
+
+        return response()->json([
+            'success' => true, 'count' => $created, 'skipped' => $skipped, 'updated' => 0,
+            'message' => $message, 'duplicate_notices' => $notices,
         ]);
-        $message = "Imported {$created} farmer(s) in A–Z order; {$skipped} duplicate(s) skipped.";
-        if ($firstCode) $message .= " New Farmer IDs: {$firstCode}".($lastCode !== $firstCode ? " to {$lastCode}." : '.');
-
-        if ($updated) $message .= " Updated address or acquisition details for {$updated} existing farmer record(s).";
-
-        return response()->json(['success' => true, 'count' => $created, 'skipped' => $skipped, 'updated' => $updated, 'message' => $message]);
     }
+
 
     private function findHeaderRow(array $rows): array
     {

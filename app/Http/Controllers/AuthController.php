@@ -41,13 +41,9 @@ class AuthController extends Controller
                 'name' => trim($title.' '.$name),
             ]);
 
-            if ($user->role === User::TECHNICIAN) {
-                $request->session()->forget('url.intended');
+            $request->session()->forget('url.intended');
 
-                return redirect()->route('ui.monitoring');
-            }
-
-            return redirect()->intended(route('dashboard'));
+            return redirect()->route('dashboard.page');
         }
 
         return back()->withErrors([
