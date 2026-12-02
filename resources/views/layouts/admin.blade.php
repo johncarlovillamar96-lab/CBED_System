@@ -160,6 +160,48 @@
             }
         }
 
+        .cbed-sidebar-brand { min-height: 4.25rem; }
+        .cbed-sidebar-brand img { width: 52px; height: 52px; }
+        .cbed-sidebar-controls { display: none; }
+
+        @media (min-width: 1024px) {
+            .cbed-sidebar-controls { display: flex; flex-shrink: 0; justify-content: flex-end; padding: .35rem .75rem 0; }
+            .cbed-sidebar-controls + nav { padding-top: .25rem; }
+            .cbed-sidebar-controls + nav > .cbed-section-label:first-child { padding-top: 0; }
+            .cbed-sidebar-collapsed .cbed-sidebar-controls { justify-content: center; }
+            .cbed-sidebar-toggle {
+                display: inline-grid;
+                place-items: center;
+                width: 1.75rem;
+                height: 1.75rem;
+                border: 1px solid rgb(255 255 255 / .25);
+                border-radius: .375rem;
+                color: white;
+                font-size: .75rem;
+            }
+            .cbed-sidebar-toggle:hover { background: rgb(255 255 255 / .12); }
+            .cbed-sidebar-toggle:focus-visible { outline: 2px solid #f5b800; outline-offset: 2px; }
+            .cbed-sidebar { transition: width .22s ease; }
+            .cbed-main { transition: margin-left .22s ease; }
+            .cbed-sidebar-collapsed { --sidebar-width: 4.75rem; }
+            .cbed-sidebar-collapsed .cbed-sidebar-brand { justify-content: center; padding-inline: 0; }
+            .cbed-sidebar-collapsed .cbed-sidebar-brand > div,
+            .cbed-sidebar-collapsed .cbed-nav-link > span {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip-path: inset(50%);
+                white-space: nowrap;
+            }
+            .cbed-sidebar-collapsed .cbed-sidebar .cbed-section-label,
+            .cbed-sidebar-collapsed .cbed-sidebar-footer { display: none; }
+            .cbed-sidebar-collapsed .cbed-nav-link { justify-content: center; padding-inline: 0; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .cbed-sidebar, .cbed-main { transition: none; }
+        }
     </style>
 
     @stack('styles')
@@ -167,7 +209,7 @@
 </head>
 
 <body class="@yield('workspaceBodyClass')" x-data="{ sidebarOpen: false, sidebarCollapsed: false, connected: navigator.onLine }"
-      :class="{ 'dashboard-sidebar-collapsed': sidebarCollapsed }"
+      :class="{ 'cbed-sidebar-collapsed': sidebarCollapsed }"
       @keydown.escape.window="sidebarOpen = false"
       @online.window="connected = true" @offline.window="connected = false"
       @cbed-monitoring-connection.window="connected = $event.detail.online">
@@ -201,10 +243,18 @@
             </div>
         </div>
 
+        <div class="cbed-sidebar-controls">
+            <button type="button" class="cbed-sidebar-toggle" aria-controls="cbed-sidebar"
+                    :aria-expanded="(!sidebarCollapsed).toString()"
+                    :aria-label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+                    @click="sidebarCollapsed = !sidebarCollapsed">
+                <i class="fa-solid" :class="sidebarCollapsed ? 'fa-angles-right' : 'fa-angles-left'" aria-hidden="true"></i>
+            </button>
+        </div>
+
         {{-- NAVIGATION --}}
         <nav class="cbed-scrollbar flex-1 space-y-1 overflow-y-auto px-3 py-4">
 
-            @if(auth()->user()->role !== \App\Models\User::TECHNICIAN)
             <p class="cbed-section-label">Workspace</p>
 
             <a href="{{ url('/dashboard') }}"
@@ -213,6 +263,7 @@
                 <span>Dashboard</span>
             </a>
 
+            @if(auth()->user()->role !== \App\Models\User::TECHNICIAN)
             <a href="{{ url('/farmers') }}"
                class="cbed-nav-link {{ request()->is('farmers*') ? 'active' : '' }}">
                 <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['farmers'] }}"></i>

@@ -55,7 +55,12 @@ foreach ([
     (require dirname(__DIR__)."/database/migrations/{$migration}.php")->up();
 }
 DB::connection()->getPdo()->sqliteCreateFunction('regexp', fn ($pattern, $value) => preg_match('/'.$pattern.'/', $value), 2);
+DB::connection()->getPdo()->sqliteCreateFunction('year', fn ($date) => (int) substr($date, 0, 4), 1);
+DB::connection()->getPdo()->sqliteCreateFunction('month', fn ($date) => (int) substr($date, 5, 2), 1);
 // The archive migration contains MySQL ALTER TABLE statements.
+Schema::table('milk_records', function (Blueprint $table) {
+    $table->foreignId('farmer_id')->nullable()->constrained();
+});
 Schema::create('fhpr_records', function (Blueprint $table) {
     $table->foreignId('carabao_id')->constrained();
     $table->integer('days_in_milk')->nullable();
@@ -127,7 +132,10 @@ visit('GET', '/monitoring', 302);
 visit('POST', '/login', 302, ['email' => 'admin@cbed.local', 'password' => 'ChangeMe123!']);
 visit('GET', '/login', 200); // The legacy seed password leaves the session signed out.
 
-visit('POST', '/login', 302, ['email' => $admin->email, 'password' => $password]);
+$response = visit('POST', '/login', 302, ['email' => $admin->email, 'password' => $password]);
+if (! str_ends_with($response->headers->get('Location'), '/dashboard')) {
+    throw new RuntimeException('Admin should land on the dashboard after attempting to open a protected page.');
+}
 $accountsPage = visit('GET', '/signup', 200)->getContent();
 if (! str_contains($accountsPage, '<dialog id="account-signup"') || ! str_contains($accountsPage, 'owner@example.com')) {
     throw new RuntimeException('The accounts page should list existing users and provide a signup modal.');
@@ -184,9 +192,10 @@ visit('POST', '/logout', 302);
 visit('GET', '/signup', 302);
 
 $response = visit('POST', '/login', 302, ['email' => 'technician@example.com', 'password' => $password]);
-if (! str_ends_with($response->headers->get('Location'), '/monitoring')) {
-    throw new RuntimeException('Technician should land in Monitoring.');
+if (! str_ends_with($response->headers->get('Location'), '/dashboard')) {
+    throw new RuntimeException('Technician should land on the dashboard.');
 }
+visit('GET', '/dashboard', 200);
 visit('GET', '/monitoring', 200);
 visit('GET', '/activity-logs', 200);
 if (! str_contains(visit('GET', "/monitoring/reports/$report", 200)->getContent(), 'Update Report')) {
@@ -219,7 +228,10 @@ visit('PUT', "/signup/{$admin->id}", 403, $edited);
 visit('DELETE', "/signup/{$admin->id}", 403);
 visit('POST', '/logout', 302);
 
-visit('POST', '/login', 302, ['email' => 'non-admin@example.com', 'password' => $password]);
+$response = visit('POST', '/login', 302, ['email' => 'non-admin@example.com', 'password' => $password]);
+if (! str_ends_with($response->headers->get('Location'), '/dashboard')) {
+    throw new RuntimeException('Non-admin should land on the dashboard.');
+}
 visit('GET', '/farmers', 200);
 visit('GET', '/monitoring', 200);
 visit('GET', '/activity-logs', 200);

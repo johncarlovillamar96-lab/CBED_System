@@ -15,6 +15,7 @@ class AuthorizeWorkspace
         $read = in_array($request->method(), ['GET', 'HEAD'], true);
 
         $allowed = $user->isAdmin() || match ($area) {
+            'dashboard' => $read && isset(User::ROLES[$user->role]),
             'monitoring' => $user->canManageMonitoring() || ($user->role === User::NON_ADMIN && $read),
             'monitoring-entry' => $user->canManageMonitoring(),
             'workspace' => $user->role === User::NON_ADMIN && $read,

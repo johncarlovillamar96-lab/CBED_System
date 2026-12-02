@@ -38,16 +38,9 @@
 
 <div class="livestock-dashboard">
     <header class="dash-header">
-        <div class="flex min-w-0 items-center gap-3">
-            <button type="button" class="dash-button dash-sidebar-toggle hidden lg:inline-flex" aria-controls="cbed-sidebar"
-                    :aria-expanded="(!sidebarCollapsed).toString()" :aria-label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-                    @click="sidebarCollapsed = !sidebarCollapsed">
-                <i class="fa-solid" :class="sidebarCollapsed ? 'fa-angles-right' : 'fa-angles-left'" aria-hidden="true"></i>
-            </button>
-            <div>
-                <p class="dash-breadcrumb">Workspace <span aria-hidden="true">/</span> Dashboard</p>
-                <h1>Animal Management Dashboard</h1>
-            </div>
+        <div class="min-w-0">
+            <p class="dash-breadcrumb">Workspace <span aria-hidden="true">/</span> Dashboard</p>
+            <h1>Animal Management Dashboard</h1>
         </div>
         <span class="dash-year"><span aria-hidden="true"></span>{{ $currentYear }} overview</span>
     </header>
@@ -266,7 +259,9 @@
         <section class="dash-card dash-panel" aria-labelledby="quick-actions-title">
             <div class="dash-panel-heading"><div><h2 id="quick-actions-title">Quick Actions</h2><p class="dash-muted">Navigate to a management page</p></div></div>
             <div class="dash-quick-actions">
-                @foreach ([
+                @foreach (auth()->user()->role === \App\Models\User::TECHNICIAN ? [
+                    [route('ui.monitoring'), 'Monitoring', 'View animal monitoring reports', 'fa-clipboard-list'],
+                ] : [
                     [url('/farmers'), 'Farmer Management', 'View farmer records', 'fa-user-plus'],
                     [url('/cooperatives'), 'Cooperatives', 'Manage organizations', 'fa-people-group'],
                     [route('admin.carabao-inventory'), 'Carabao Inventory', 'Manage animal records', 'fa-cow'],

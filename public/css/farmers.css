@@ -1,0 +1,142 @@
+.farmer-dashboard .dash-header .dash-button,
+.farmer-dashboard .cbed-add-button {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+}
+
+.farmer-dashboard :is(button, input, select) { transition: background-color .16s ease, border-color .16s ease; }
+.farmer-dashboard button:disabled { cursor: default; opacity: .5; }
+.farmer-stat h2 button { text-align: left; }
+.farmer-stat h2 button:hover, .farmer-stat h2 button[aria-pressed="true"] { color: var(--dash-navy); text-decoration: underline; text-underline-offset: .18em; }
+.farmer-charts { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+
+.farmer-directory-heading, .farmer-toolbar, .farmer-pagination { padding: clamp(.9rem, 2vw, 1.35rem); }
+.farmer-directory { container-type: inline-size; }
+.farmer-directory-heading { margin: 0; }
+.farmer-dashboard .farmer-add-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    min-height: 2.75rem;
+    padding: .55rem .9rem;
+    border-color: var(--dash-navy);
+    background: var(--dash-navy);
+    color: var(--dash-white);
+    font-size: .875rem;
+    font-weight: 750;
+    white-space: nowrap;
+}
+.farmer-dashboard .farmer-add-primary i { color: var(--dash-gold); }
+.farmer-dashboard .farmer-add-primary:hover { background: #153b78; border-color: #153b78; }
+.farmer-toolbar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: .75rem;
+    background: var(--dash-surface);
+    border-block: 1px solid var(--dash-border);
+    color: var(--dash-ink);
+    font-size: .85rem;
+    font-weight: 650;
+}
+.farmer-toolbar .filter-input { margin-top: .3rem; border-color: var(--dash-border); color: var(--dash-ink); }
+.farmer-search, .farmer-date-filters, .farmer-active-filters { grid-column: 1 / -1; }
+.farmer-search { min-width: 0; }
+.farmer-date-filters .farmer-toolbar { padding: .65rem 0 0; border: 0; }
+.farmer-date-filters summary { cursor: pointer; width: fit-content; }
+
+@container (min-width: 56rem) {
+    .farmer-directory > .farmer-toolbar {
+        grid-template-columns: minmax(9rem, 1.5fr) repeat(7, minmax(0, 1fr));
+        column-gap: .5rem;
+        align-items: end;
+        font-size: .8rem;
+    }
+    .farmer-search { grid-column: auto; }
+    .farmer-directory > .farmer-toolbar > :is(.farmer-search, .farmer-select) .filter-input {
+        padding-inline: .55rem;
+        font-size: .8rem;
+    }
+}
+
+.farmer-select { position: relative; min-width: 0; }
+.farmer-select-toggle { display: flex; align-items: center; gap: .55rem; justify-content: space-between; text-align: left; }
+.farmer-select-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.farmer-select-toggle i { color: var(--dash-muted); font-size: .7rem; }
+.farmer-select-menu {
+    position: absolute;
+    inset: calc(100% + .35rem) 0 auto;
+    z-index: 20;
+    display: grid;
+    gap: .4rem;
+    padding: .45rem;
+    background: #fff;
+    border: 1px solid var(--dash-border);
+    border-radius: .65rem;
+    box-shadow: 0 8px 22px #00236618;
+}
+.farmer-select-menu .filter-input { margin: 0; }
+.farmer-select-list { max-height: 13rem; overflow-y: auto; }
+.farmer-select-list button { display: block; width: 100%; padding: .42rem .5rem; border-radius: .4rem; text-align: left; }
+.farmer-select-list button:hover, .farmer-select-list button[aria-pressed="true"] { background: var(--dash-surface); color: var(--dash-navy); }
+.farmer-active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.farmer-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    max-width: 100%;
+    padding: .3rem .65rem;
+    border: 1px solid var(--dash-border);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--dash-navy);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.farmer-filter-pill:hover { background: #eaf0f8; }
+
+.farmer-table-scroll {
+    --farmer-table-max-height: min(65vh, 42rem);
+    min-height: min(var(--farmer-page-height, 0px), var(--farmer-table-max-height));
+    max-height: var(--farmer-table-max-height);
+    overflow: auto;
+    overflow-anchor: none;
+}
+.farmer-table th { position: sticky; top: 0; z-index: 1; color: var(--dash-navy); background: #f1f5fb; }
+.farmer-table td { border-bottom: 1px solid var(--dash-border); }
+.farmer-table .farmer-name-column {
+    position: sticky;
+    inset-inline-start: 0;
+    box-shadow: 3px 0 5px -3px #00236640;
+}
+.farmer-table th.farmer-name-column { z-index: 3; }
+.farmer-table td.farmer-name-column {
+    z-index: 2;
+    min-width: 8rem;
+    max-width: min(14rem, 42vw);
+    overflow-wrap: anywhere;
+    background: var(--dash-white);
+}
+.farmer-table tr:hover td.farmer-name-column { background: var(--dash-surface); }
+.farmer-sort { display: inline-flex; align-items: center; gap: .4rem; text-align: left; }
+.farmer-sort i { font-size: .7rem; color: var(--dash-muted); }
+.farmer-sort:hover, .farmer-table th[aria-sort] .farmer-sort i { color: var(--dash-navy); }
+.farmer-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; font-size: .85rem; }
+.farmer-pagination-summary, .farmer-pagination-nav { display: flex; flex-wrap: wrap; align-items: center; }
+.farmer-pagination-summary { gap: .5rem 1rem; }
+.farmer-pagination-nav { gap: .5rem; }
+.farmer-pagination-summary strong { color: var(--dash-navy); font-variant-numeric: tabular-nums; }
+.farmer-pagination label { display: inline-flex; align-items: center; gap: .45rem; color: var(--dash-muted); white-space: nowrap; }
+.farmer-pagination .dash-button { min-height: 2.125rem; padding: .3rem .55rem; }
+.farmer-pagination button { display: inline-flex; align-items: center; gap: .35rem; }
+.farmer-pagination button i { font-size: .65rem; }
+.farmer-modal { border: 1px solid var(--dash-border); }
+.farmer-modal > :first-child h2 { color: var(--dash-navy); font-weight: 800; }
+
+@media (min-width: 720px) {
+    .farmer-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+    .farmer-charts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

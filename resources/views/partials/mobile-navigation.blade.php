@@ -1,5 +1,5 @@
 <nav class="cbed-mobile-nav" aria-label="Mobile navigation">
-    <a href="{{ route(auth()->user()->role === \App\Models\User::TECHNICIAN ? 'ui.monitoring' : 'dashboard', absolute: false) }}"
+    <a href="{{ route('dashboard.page', absolute: false) }}"
         @if(request()->routeIs('dashboard', 'dashboard.page')) aria-current="page" @endif>
         <i class="fa-solid fa-house" aria-hidden="true"></i><span>Home</span>
     </a>

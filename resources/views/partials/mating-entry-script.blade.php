@@ -47,6 +47,8 @@ function breedingPage(monitoringMode = false){return {
     standaloneDiagnoses: @js($diagnoses ?? []),
     totalActiveBulls:0,lookupReady:false,loading:false,saving:false,
     search:'',filterMatingType:'',filterCooperative:'',filterPD:'',filterDate:'',filterYear:'',unreportedCalvesOnly:false,overdueCalvesOnly:false,includeReportedPregnancies:false,
+    filterProvince:'',filterMunicipality:'',filterFrom:'',filterTo:'',sortKey:'',sortDirection:'asc',
+    filterCalvingFrom:'',filterCalvingTo:'',
     selectedCooperative:'',showBulk:false,showView:false,
     bulkRows:[],selected:null,editingId:null,notice:'',noticeType:'success',
     pdDraft:null,pdSaving:false,pdError:'',
@@ -181,6 +183,9 @@ function breedingPage(monitoringMode = false){return {
             farmer:fullName||r.farmer_name||f.farmer_name||f.name||'',
             animal_id:a.registry_number||r.registry_number||'',
             registry_number:r.registry_number||a.registry_number||'',
+            inventory_animal_id:r.animal_registry_id||a.animal_id||'',
+            province:String(r.farmer_province??'').trim(),
+            municipality:String(r.farmer_municipality??'').trim(),
             breeding_date:this.dateOnly(r.breeding_date||r.mating_date),
             record_date:this.dateOnly(r.record_date),
             mating_type:this.normalizeMatingType(r.mating_type),
@@ -344,6 +349,7 @@ function breedingPage(monitoringMode = false){return {
         this.pdSaving = true;
         this.pdError = '';
         try {
+            const expectedCalving = this.expectedCalvingFor(draft);
             await this.request(`${this.api.update}/${draft.id}/pd`, {
                 method: 'PATCH',
                 body: JSON.stringify({
@@ -351,9 +357,10 @@ function breedingPage(monitoringMode = false){return {
                     pd_date: draft.pd_date,
                     pd_technician: draft.pd_technician,
                     pregnancy_months: draft.pd_result === 'Positive' ? Number(draft.pregnancy_months) : null,
-                    expected_calving_date: draft.pd_result === 'Positive' ? (draft.expected_calving || null) : null,
+                    expected_calving_date: expectedCalving || null,
                 }),
             });
+            draft.expected_calving = expectedCalving;
             const updated = this.records.find(record => record.id === draft.id);
             if (updated) {
                 for (const field of ['pd_result', 'pd_date', 'pd_technician', 'pregnancy_months', 'expected_calving']) updated[field] = draft[field];
@@ -617,6 +624,20 @@ function breedingPage(monitoringMode = false){return {
         return pdDate.toISOString().slice(0,10);
     },
 
+    expectedCalvingFor(record){
+        if(record?.pd_result!=='Positive')return '';
+        return record.expected_calving
+            || this.calculateExpectedCalving(record.breeding_date || this.estimatedPregnancyStart(record));
+    },
+
+    matingDetailValue(record, field){
+        if(field==='expected_calving')return this.displayDate(this.expectedCalvingFor(record));
+        if(['breeding_date','monitoring_date','pd_date','actual_calving'].includes(field)){
+            return this.displayDate(record?.[field]);
+        }
+        return record?.[field] ?? '—';
+    },
+
     pregnancyDaysLabel(record){
         if(record?.pd_result!=='Positive')return '—';
         const start=record.breeding_date||this.estimatedPregnancyStart(record);
@@ -646,7 +667,7 @@ function breedingPage(monitoringMode = false){return {
             pregnancy_months:r.pd_result==='Positive'&&r.pregnancy_months!==''&&r.pregnancy_months!=null
                 ?Number(r.pregnancy_months):null,
             pd_technician:r.pd_result!=='Pending'?(r.pd_technician||null):null,
-            expected_calving_date:r.pd_result==='Positive'?(r.expected_calving||null):null,
+            expected_calving_date:this.expectedCalvingFor(r)||null,
             actual_calving_date:r.actual_calving||null,
             remarks:r.remarks||null
         };
@@ -886,24 +907,58 @@ function breedingPage(monitoringMode = false){return {
     },
 
     matchingRecords(){
-        const q=this.search.toLowerCase().trim();
+        const terms=this.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
-        return this.records.filter(r=>
-            (!q||this.fields.some(f=>String(r[f]??'').toLowerCase().includes(q)))&&
+        return this.records.filter(r=>{
+            const date=r.monitoring_date||r.record_date||r.breeding_date||r.pd_date||'';
+            if(this.filterCalvingFrom||this.filterCalvingTo){
+                const expected=this.expectedCalvingFor(r);
+                if(!expected||(this.filterCalvingFrom&&expected<this.filterCalvingFrom)
+                    ||(this.filterCalvingTo&&expected>this.filterCalvingTo))return false;
+            }
+            return (!terms.length||terms.every(term=>[...this.fields,'inventory_animal_id','registry_number','province','municipality']
+                .some(field=>String(r[field]??'').toLowerCase().includes(term))))&&
             (!this.filterMatingType||this.matingType(r)===this.filterMatingType)&&
             (!this.filterCooperative||String(r.cooperative_id)===this.filterCooperative)&&
+            (!this.filterProvince||r.province===this.filterProvince)&&
+            (!this.filterMunicipality||r.municipality===this.filterMunicipality)&&
             (!this.filterYear||String(r.monitoring_date||r.breeding_date||r.pd_date||'').slice(0,4)===this.filterYear)&&
             (!this.filterPD||(r.pd_result||'Pending')===this.filterPD)&&
-            (!this.filterDate||(r.monitoring_date||r.breeding_date)===this.filterDate)
-        );
+            (!this.filterDate||[r.monitoring_date,r.record_date,r.breeding_date].includes(this.filterDate))&&
+            (!this.filterFrom||(date&&date>=this.filterFrom))&&
+            (!this.filterTo||(date&&date<=this.filterTo));
+        });
     },
 
     filteredRecords(){
-        return this.matchingRecords().filter(r=>
+        const rows=this.matchingRecords().filter(r=>
             (this.includeReportedPregnancies||!r.pregnancy_followup_complete)&&
             (!this.overdueCalvesOnly||r.calf_drop_overdue)&&
             (!this.unreportedCalvesOnly||this.isUnreportedCalf(r))
         );
+        return this.sortKey ? window.sortBreedingRecords(rows,r=>this.sortValue(r),this.sortDirection) : rows;
+    },
+
+    sortValue(record){
+        switch(this.sortKey){
+            case 'mating_type':return this.matingType(record);
+            case 'animal_id':return record.animal_id||record.inventory_animal_id;
+            case 'monitoring_date':return record.monitoring_date||record.record_date;
+            case 'pregnancy_days':return record.pd_result==='Positive' ? String(this.pregnancyDaysLabel(record)) : '';
+            case 'expected_calving':return this.expectedCalvingFor(record);
+            default:return record[this.sortKey];
+        }
+    },
+
+    sortBy(field){
+        this.sortDirection=this.sortKey===field&&this.sortDirection==='asc'?'desc':'asc';
+        this.sortKey=field;
+        this.page=1;
+    },
+
+    matingLocations(field){
+        return [...new Set(this.records.filter(record=>field!=='municipality'||!this.filterProvince||record.province===this.filterProvince)
+            .map(record=>record[field]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     },
 
     summaryCards(){
@@ -941,6 +996,8 @@ function breedingPage(monitoringMode = false){return {
         this.filterPD='';
         this.filterDate='';
         this.filterYear='';
+        this.filterProvince='';this.filterMunicipality='';this.filterFrom='';this.filterTo='';
+        this.filterCalvingFrom='';this.filterCalvingTo='';
         this.unreportedCalvesOnly=false;
         this.overdueCalvesOnly=false;
         this.includeReportedPregnancies=false;
@@ -948,9 +1005,7 @@ function breedingPage(monitoringMode = false){return {
     },
 
     pdClass(v){
-        return v==='Positive'?'bg-emerald-50 text-emerald-700':
-            v==='Negative'?'bg-rose-50 text-rose-700':
-            'bg-amber-50 text-amber-700';
+        return v==='Positive'?'is-good':v==='Negative'?'is-bad':'is-pending';
     },
 
     label(f){
@@ -1001,7 +1056,7 @@ function breedingPage(monitoringMode = false){return {
                 r.id,r.cooperative_id,r.farmer_id,r.carabao_id,r.breeding_date,
                 r.mating_type,r.semen_bull_id,r.bull_id,r.bull_name,r.straws,
                 r.heat_status,r.mating_technician,r.pd_date,r.pd_result,
-                r.pregnancy_months,r.pd_technician,r.expected_calving,
+                r.pregnancy_months,r.pd_technician,r.expected_calving||this.expectedCalvingFor(r),
                 r.actual_calving,r.remarks
             ].map(x=>this.esc(x)).join(','))
         ];

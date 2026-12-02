@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 @section('title', 'Review cooperative import')
 @section('content')
 <div class="space-y-5">

@@ -12,6 +12,8 @@ use App\Http\Controllers\MtdController;
 use App\Http\Controllers\CooperativeImportController;
 use App\Http\Controllers\CooperativeWorkbookImportController;
 use App\Http\Controllers\CooperativeSpreadsheetController;
+use App\Http\Controllers\FarmerDirectoryController;
+use App\Http\Controllers\FarmerRecordController;
 use App\Http\Controllers\FarmerSpreadsheetController;
 use App\Http\Controllers\MonitoringReportController;
 use Illuminate\Support\Facades\DB;
@@ -34,8 +36,8 @@ Route::middleware(['auth', 'workspace:admin'])->group(function () {
     Route::post('/athena/records', [AthenaController::class, 'records'])->middleware('throttle:10,1')->name('athena.records');
 });
 
-Route::middleware(['auth', 'workspace'])->get('/', [DashboardController::class, 'index'])->name('dashboard');
-Route::middleware(['auth', 'workspace'])->get('/dashboard', [DashboardController::class, 'index'])->name('dashboard.page');
+Route::middleware(['auth', 'workspace:dashboard'])->get('/', [DashboardController::class, 'index'])->name('dashboard');
+Route::middleware(['auth', 'workspace:dashboard'])->get('/dashboard', [DashboardController::class, 'index'])->name('dashboard.page');
 Route::middleware(['auth', 'workspace:admin'])->get('/imports/cooperative', [CooperativeImportController::class, 'create'])->name('imports.cooperative.create');
 Route::middleware(['auth', 'workspace'])->post('/imports/cooperative/preview', [CooperativeImportController::class, 'preview'])->name('imports.cooperative.preview');
 Route::middleware(['auth', 'workspace'])->post('/imports/cooperative/commit', [CooperativeImportController::class, 'import'])->name('imports.cooperative.import');
@@ -155,8 +157,10 @@ Route::middleware(['auth', 'workspace'])->get('/admin/carabao-inventory-api', fu
     $cooperatives = DB::table('cooperatives')->get(['id', 'cooperative_code', 'cooperative_name', 'barangay', 'municipality', 'province'])->keyBy('id');
 
     return DB::table('carabaos')
-        ->leftJoin('fhpr_records as fhpr', 'fhpr.carabao_id', '=', 'carabaos.id')
-        ->select('carabaos.*', 'fhpr.days_in_milk')
+        ->select('carabaos.*')
+        ->addSelect(['days_in_milk' => DB::table('fhpr_records')->select('days_in_milk')
+            ->whereColumn('fhpr_records.carabao_id', 'carabaos.id')
+            ->whereNotNull('days_in_milk')->orderByDesc('id')->limit(1)])
         ->addSelect(['has_milk_production' => DB::table('milk_records')
             ->selectRaw('1')->whereColumn('milk_records.carabao_id', 'carabaos.id')->where('total_liters', '>', 0)->limit(1)])
         ->orderByDesc('carabaos.id')->get()->each(function ($animal) use ($cooperatives) {
@@ -618,12 +622,13 @@ Route::middleware(['auth', 'workspace'])->put('/cooperatives/{id}', function (Re
 
     return response()->json(['message' => 'Cooperative updated.']);
 })->name('cooperatives.update');
-Route::middleware(['auth', 'workspace'])->get('/admin/farmers/data', fn () => DB::table('farmers')->orderBy('last_name')->get()->map(function ($farmer) {
-    $farmer->cooperative_record = $farmer->cooperative_id ? DB::table('cooperatives')->find($farmer->cooperative_id) : null;
-    return $farmer;
-}))->name('admin.farmers.data');
-Route::middleware(['auth', 'workspace'])->post('/admin/farmers', fn () => response()->json(['message' => 'Farmer API is not connected yet.'], 501))->name('admin.farmers.store');
-Route::middleware(['auth', 'workspace'])->post('/admin/farmers/bulk', fn () => response()->json(['message' => 'Farmer API is not connected yet.'], 501))->name('admin.farmers.bulk');
+Route::middleware(['auth', 'workspace'])->get('/admin/farmers/data', [FarmerDirectoryController::class, 'data'])->name('admin.farmers.data');
+Route::middleware(['auth', 'workspace:admin'])->group(function () {
+    Route::post('/admin/farmers', [FarmerRecordController::class, 'store'])->name('admin.farmers.store');
+    Route::post('/admin/farmers/bulk', [FarmerRecordController::class, 'bulk'])->name('admin.farmers.bulk');
+    Route::put('/admin/farmers/{farmer}', [FarmerRecordController::class, 'update'])->whereNumber('farmer')->name('admin.farmers.update');
+    Route::delete('/admin/farmers/{farmer}', [FarmerRecordController::class, 'destroy'])->whereNumber('farmer')->name('admin.farmers.destroy');
+});
 Route::middleware(['auth', 'workspace'])->post('/admin/farmers/import', [FarmerSpreadsheetController::class, 'import'])->name('admin.farmers.import');
 Route::middleware(['auth', 'workspace:admin'])->get('/admin/farmers/template', [FarmerSpreadsheetController::class, 'template'])->name('admin.farmers.template');
 Route::middleware(['auth', 'workspace'])->get('/admin/breeding-api/records', fn () => DB::table('mating_records as mr')

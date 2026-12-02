@@ -16,6 +16,7 @@ function monitoringDueCalfMating(records, today = new Date().toLocaleDateString(
 function calfDropPage(monitoringMode = false) {
     return {
         storageKey: 'cbed_calfdrop_records', records: [], inventoryCalves: [], inventoryLoading: false, search: '', filterCooperative: '', filterProvince: '', filterBreed: '', filterSex: '',
+        filterMunicipality: '', filterOutcome: '', filterAnimalStatus: '', filterFrom: '', filterTo: '', sortKey: '', sortDirection: 'asc',
         currentYear: String(new Date().getFullYear()),
         filterReportedYear: '',
         selectedBirthYear: null,
@@ -340,7 +341,7 @@ function calfDropPage(monitoringMode = false) {
             const parsed=new Date(date+'T00:00:00Z');
             if(Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0,10)!==date)return value;
             const month=parsed.toLocaleDateString('en-US',{month:'short',timeZone:'UTC'});
-            return [date.slice(8,10),month,date.slice(2,4)].join('-');
+            return [Number(date.slice(8,10)),month,date.slice(2,4)].join('-');
         },
         farmerLabel(f) { if (typeof f === 'string') return f.trim(); const direct = String(f?.full_name ?? f?.farmer_name ?? f?.name ?? f?.recipient_name ?? '').trim(); if (direct) return direct; return [f?.last_name ?? f?.lastname, f?.first_name ?? f?.firstname, f?.middle_name ?? f?.middlename].map(v => String(v ?? '').trim()).filter(Boolean).join(', '); },
         inventoryToCalf(a, coops, farmers) {
@@ -463,10 +464,16 @@ function calfDropPage(monitoringMode = false) {
             const normalize=value=>String(value ?? '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
             const terms=normalize(this.search).trim().split(/\s+/).filter(Boolean);
             return this.allRecords.filter(record=>{
+                const date=String(record.date_of_birth||record.monitored_date||'').slice(0,10);
                 if((this.filterCooperative && String(record.cooperative ?? '').trim()!==this.filterCooperative)
                     || (this.filterProvince && record.province!==this.filterProvince)
+                    || (this.filterMunicipality && record.municipality!==this.filterMunicipality)
                     || (this.filterBreed && record.breed!==this.filterBreed)
-                    || (this.filterSex && record.sex!==this.filterSex))return false;
+                    || (this.filterSex && record.sex!==this.filterSex)
+                    || (this.filterOutcome && (record.birth_outcome||'Live Birth')!==this.filterOutcome)
+                    || (this.filterAnimalStatus && record.animal_status!==this.filterAnimalStatus)
+                    || (this.filterFrom && (!date||date<this.filterFrom))
+                    || (this.filterTo && (!date||date>this.filterTo)))return false;
                 if(!terms.length)return true;
                 const values=[...this.fields.map(field=>normalize(record[field])), normalize(record.mother_registry_id)];
                 return terms.every(term=>values.some(value=>value.includes(term)));
@@ -492,9 +499,14 @@ function calfDropPage(monitoringMode = false) {
             this.page = 1;
         },
         get filteredRecords() {
-            return this.matchingCalfRecords
-                .filter(record => !this.filterReportedYear || this.recordReportedYear(record) === this.filterReportedYear)
-                .sort((a, b) => {
+            const rows=this.matchingCalfRecords
+                .filter(record => !this.filterReportedYear || this.recordReportedYear(record) === this.filterReportedYear);
+            if(this.sortKey) return window.sortBreedingRecords(rows, record=>{
+                if(this.sortKey==='date_of_birth')return record.date_of_birth||record.monitored_date;
+                if(this.sortKey==='birth_outcome')return record.birth_outcome||'Live Birth';
+                return record[this.sortKey];
+            },this.sortDirection);
+            return rows.sort((a, b) => {
                     const first = this.calfIdSeries(a.calf_id);
                     const second = this.calfIdSeries(b.calf_id);
                     if (first && second) return second.year - first.year || second.series - first.series;
@@ -502,6 +514,11 @@ function calfDropPage(monitoringMode = false) {
                     if (second) return 1;
                     return String(a.calf_id ?? '').localeCompare(String(b.calf_id ?? ''), undefined, {numeric: true, sensitivity: 'base'});
                 });
+        },
+        sortBy(field) {
+            this.sortDirection=this.sortKey===field&&this.sortDirection==='asc'?'desc':'asc';
+            this.sortKey=field;
+            this.page=1;
         },
         get summaryCards() {
             const records=this.filteredRecords;
@@ -1425,7 +1442,11 @@ function calfDropPage(monitoringMode = false) {
                 this.deletingCalf=false;
             }
         },
-        resetFilters() { this.search='';this.filterCooperative='';this.filterProvince='';this.filterBreed='';this.filterSex='';this.filterReportedYear='';this.page=1; },
+        resetFilters() {
+            for (const field of ['search','filterCooperative','filterProvince','filterMunicipality','filterBreed','filterSex',
+                'filterReportedYear','filterOutcome','filterAnimalStatus','filterFrom','filterTo']) this[field]='';
+            this.page=1;
+        },
         msg(message) { this.notice=message;clearTimeout(this.noticeTimer);this.noticeTimer=setTimeout(()=>{this.notice='';},3500); },
         openCalfHistory() {
             this.$refs.calfHistoryDialog.showModal();

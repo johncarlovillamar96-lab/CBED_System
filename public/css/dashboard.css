@@ -9,28 +9,6 @@
     background: var(--dash-surface);
 }
 
-.dashboard-workspace .cbed-sidebar-brand { min-height: 4.25rem; }
-.dashboard-workspace .cbed-sidebar-brand img { width: 52px; height: 52px; }
-
-@media (min-width: 1024px) {
-    .dashboard-workspace .cbed-sidebar { transition: width .22s ease; }
-    .dashboard-workspace .cbed-main { transition: margin-left .22s ease; }
-    .dashboard-sidebar-collapsed.dashboard-workspace { --sidebar-width: 4.75rem; }
-    .dashboard-sidebar-collapsed .cbed-sidebar-brand { justify-content: center; padding-inline: 0; }
-    .dashboard-sidebar-collapsed .cbed-sidebar-brand > div,
-    .dashboard-sidebar-collapsed .cbed-nav-link > span {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-    }
-    .dashboard-sidebar-collapsed .cbed-sidebar .cbed-section-label,
-    .dashboard-sidebar-collapsed .cbed-sidebar-footer { display: none; }
-    .dashboard-sidebar-collapsed .cbed-nav-link { justify-content: center; padding-inline: 0; }
-}
-
 .livestock-dashboard { display: grid; gap: 1.25rem; color: var(--dash-ink); }
 .dash-header, .dash-panel-heading {
     display: flex;
@@ -85,8 +63,28 @@
 .dash-filter { display: flex; align-items: center; gap: .55rem; max-width: 100%; color: var(--dash-muted); font-size: .85rem; font-weight: 600; }
 .dash-filter select, .dash-filter input, .dash-button { min-height: 2.5rem; padding: .45rem .7rem; border: 1px solid var(--dash-border); border-radius: .55rem; background: var(--dash-white); color: var(--dash-ink); }
 .dash-filter input { width: 15rem; max-width: 100%; }
-.dash-sidebar-toggle { width: 2.6rem; justify-content: center; align-items: center; color: var(--dash-navy); }
 .dash-button:hover { background: var(--dash-surface); }
+.farmer-row-actions { display: inline-flex; align-items: center; }
+.farmer-row-actions select.dash-button {
+    min-height: 2.125rem;
+    padding: .3rem .6rem;
+    padding-inline-end: 1.65rem;
+    appearance: none;
+    cursor: pointer;
+    color: var(--dash-navy);
+    font-size: .8rem;
+    font-weight: 650;
+}
+.farmer-row-action-select { position: relative; }
+.farmer-row-action-select i {
+    position: absolute;
+    inset-inline-end: .6rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--dash-muted);
+    font-size: .65rem;
+    pointer-events: none;
+}
 .livestock-dashboard :is(a, button, select, input, summary):focus-visible { outline: 2px solid var(--dash-gold); outline-offset: 2px; }
 .dash-chart { position: relative; min-width: 0; }
 .dash-chart-area { height: 246px; }

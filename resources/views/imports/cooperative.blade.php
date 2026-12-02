@@ -1,7 +1,10 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 @section('title', 'Import cooperative inventory')
 @section('content')
 <div class="max-w-3xl mx-auto space-y-6">
+    @if($errors->any())
+        <div role="alert" class="rounded-lg bg-red-100 p-3 text-red-800">{{ $errors->first() }}</div>
+    @endif
     <div><a href="{{ route('admin.carabao-inventory') }}" class="text-sm text-blue-700">← Carabao Inventory</a><h1 class="mt-3 flex items-center gap-3 text-2xl font-bold"><x-workspace-header-icon page="workbook-import" :compact="true" /> Import farmers and carabaos</h1><p class="mt-1 text-sm text-slate-600">Choose the cooperative first. The importer reads the BD_ALL inventory sheet, matches farmer names within that cooperative, and updates animals by registry, tag, or bolus ID.</p></div>
     <form method="POST" action="{{ route('imports.cooperative.preview') }}" enctype="multipart/form-data" class="rounded-2xl border bg-white p-6 space-y-5">
         @csrf

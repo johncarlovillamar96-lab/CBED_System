@@ -1,0 +1,41 @@
+.breeding-workspace { --pf-padding: clamp(.9rem, 2vw, 1.35rem); }
+.breeding-workspace .breeding-directory { container-type: inline-size; }
+.breeding-workspace .breeding-toolbar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    align-items: end;
+    gap: .75rem;
+}
+.breeding-toolbar .breeding-search { grid-column: 1 / -1; }
+.breeding-workspace :is(.filter-input, .form-input) { border-color: var(--dash-border); background: var(--dash-white); color: var(--dash-ink); }
+.breeding-workspace :is(.filter-input, .form-input):focus { border-color: var(--dash-navy); box-shadow: none; }
+.breeding-workspace .filter-label { color: var(--dash-ink); text-transform: none; letter-spacing: normal; font-size: .84rem; }
+.breeding-workspace .pf-table-scroll { scrollbar-gutter: stable; }
+.breeding-workspace .pf-table thead th { background: #f1f5fb; color: var(--dash-navy); }
+.breeding-workspace .pf-table tbody td { font-variant-numeric: tabular-nums; }
+.breeding-workspace .breeding-pane { border: 1px solid var(--dash-border); border-radius: .9rem; }
+.breeding-workspace .breeding-pane :is(h2, h3) { color: var(--dash-navy); }
+.breeding-workspace .breeding-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: .22rem .55rem;
+    border: 1px solid var(--dash-border);
+    border-radius: 999px;
+    background: var(--dash-surface);
+    color: var(--dash-navy);
+    font-size: .75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.breeding-workspace .breeding-badge.is-good { background: #effbf4; border-color: #c8ecd5; color: #176443; }
+.breeding-workspace .breeding-badge.is-bad { background: #fff1f1; border-color: #f6d3d3; color: #9b3030; }
+.breeding-workspace .breeding-badge.is-pending { background: #fff9eb; border-color: #f0dfb7; color: #855620; }
+.breeding-workspace .breeding-badge.is-neutral { background: var(--dash-surface); color: var(--dash-navy); }
+.breeding-workspace .breeding-table-anchor { scroll-margin-top: 1rem; }
+.breeding-workspace .breeding-count { color: var(--dash-navy); font-variant-numeric: tabular-nums; }
+@container (min-width: 50rem) {
+    .breeding-toolbar .breeding-search { grid-column: span 2; }
+}
+@media (min-width: 1440px) {
+    .mating-dashboard .breeding-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}

@@ -1,74 +1,53 @@
 {{-- resources/views/breeding.blade.php --}}
 @extends('layouts.admin')
 @section('inlineCalfDropNotifications', '1')
+@section('title', 'Mating Management | CBED')
+@section('workspaceBodyClass', 'dashboard-workspace')
+@include('partials.breeding-directory-assets')
+@push('scripts')
+    <script src="{{ asset('js/breeding-directory.js') }}"></script>
+@endpush
 
 
 
 @section('content')
-<div x-data="breedingPage()" x-cloak class="mating-dashboard min-w-0 bg-slate-50 text-slate-800">
+<div x-data="breedingPage()" x-cloak class="mating-dashboard livestock-dashboard private-farmer-workspace breeding-workspace min-w-0">
 
-    {{-- PAGE HEADER --}}
-    <x-admin-page-header page="mating" title="Mating & Pregnancy Monitoring" description="Breeding services, pregnancy checks, and yearly performance at a glance." section="Animal Management" breadcrumb="Mating">
-        <button type="button" @click="exportCSV()" class="action-secondary">
-            <i class="fa-solid fa-file-export"></i> Export
-        </button>
+    <header class="dash-header">
+        <div><p class="dash-breadcrumb">Animal Management <span aria-hidden="true">/</span> Mating</p><h1>Mating & Pregnancy Monitoring</h1></div>
+        <div class="pf-actions">
+            <button type="button" @click="exportCSV()" class="dash-button"><i class="fa-solid fa-download" aria-hidden="true"></i> Export</button>
+            <button type="button" @click="$refs.matingImport.click()" class="dash-button"><i class="fa-solid fa-upload" aria-hidden="true"></i> Import</button>
+            <input type="file" x-ref="matingImport" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" @change="importXLSX($event)">
+            @if(auth()->user()->isAdmin())
+                <button type="button" @click="downloadTemplate()" class="dash-button">Download Template</button>
+                <button type="button" @click="openBulk()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Mating Records</button>
+            @endif
+        </div>
+    </header>
 
-        <label class="action-secondary cursor-pointer">
-            <i class="fa-solid fa-file-excel text-emerald-700"></i>
-            Import
-            <input type="file"
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                class="hidden"
-                @change="importXLSX($event)">
-        </label>
-
-        @if(auth()->user()->isAdmin())<button type="button" @click="downloadTemplate()" class="action-secondary">
-            <i class="fa-solid fa-download"></i> Downloadable template
-        </button>@endif
-
-        @if(auth()->user()->isAdmin())<button type="button" @click="openBulk()" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold">
-            <i class="fa-solid fa-plus"></i> Add Mating Records
-        </button>@endif
-    </x-admin-page-header>
-
-    {{-- SUMMARY CARDS --}}
-    <div class="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    <section class="dash-kpis breeding-kpis" aria-label="Mating summary">
         <template x-for="c in summaryCards()" :key="c.title">
-            <div class="pcc-stat-card rounded-xl bg-white p-5">
-                <div class="flex items-center justify-between gap-3">
-                    <div>
-                        <p class="text-sm text-slate-500" x-text="c.title"></p>
-                        <p class="mt-2 text-3xl font-bold" x-text="c.value"></p>
-                        <p class="mt-1 text-xs text-slate-500" x-text="c.description"></p>
-                        <button type="button" x-show="c.followup" @click="showUnreportedCalves()" class="mt-2 text-xs font-semibold text-blue-700 hover:underline">View animals</button>
-                    </div>
-                    <div class="pcc-stat-icon flex h-12 w-12 items-center justify-center rounded-xl" :class="c.bg">
-                        <i :class="c.icon+' text-xl '+c.color"></i>
-                    </div>
-                </div>
-            </div>
+            <article class="dash-card dash-kpi">
+                <div class="flex items-center justify-between gap-2"><h2 x-text="c.title"></h2><i :class="c.icon" aria-hidden="true"></i></div>
+                <p class="dash-kpi-value" x-text="Number(c.value).toLocaleString()"></p>
+                <p class="dash-muted" x-text="c.description"></p>
+                <button type="button" x-show="c.followup" @click="showUnreportedCalves()" class="pf-profile-link mt-2 text-sm font-semibold">View animals</button>
+            </article>
         </template>
-    </div>
+    </section>
 
-    {{-- RECORDS TABLE --}}
-    <section class="pcc-records-panel rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <h2 class="text-lg font-bold text-[#12345a]">Mating Records</h2>
-                <p class="mt-1 text-sm text-slate-500">Positive records over 300 days leave the active list only when Calf Drop has a matching Mother Registry Number and a calf born after that mating. Earlier calves do not close a later pregnancy.</p>
-            </div>
-            <div class="flex gap-2">
-                <span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold">
-                    <span x-text="filteredRecords().length"></span> records
-                </span>
-                <x-reset-filters x-on:click="resetFilters()" />
-            </div>
+    <section class="dash-card breeding-directory" aria-labelledby="mating-records-heading">
+        <div class="dash-panel-heading pf-section-heading">
+            <div><h2 id="mating-records-heading">Mating Records</h2>
+            <p class="dash-muted" role="status" x-text="loading ? 'Loading mating records…' : Number(filteredRecords().length).toLocaleString() + ' matching records'"></p></div>
+            <button type="button" class="dash-button" @click="resetFilters()">Clear Filters</button>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 border-b bg-slate-50 p-5 sm:grid-cols-2 xl:grid-cols-7">
-            <div class="xl:col-span-2">
-                <label class="filter-label">Search</label>
-                <input x-model="search" @input="page=1" class="filter-input"
+        <div data-mobile-filters class="pf-toolbar breeding-toolbar">
+            <div class="breeding-search">
+                <label for="mating-record-search" class="filter-label">Search</label>
+                <input id="mating-record-search" type="search" x-model="search" @input="page=1" class="filter-input"
                     placeholder="Animal, farmer, bull ID/name, technician">
             </div>
             <div>
@@ -107,6 +86,22 @@
                 <label class="filter-label">Mating or Monitoring Date</label>
                 <input type="date" x-model="filterDate" @change="page=1" class="filter-input">
             </div>
+            @foreach (['province' => 'Province', 'municipality' => 'Municipality'] as $field => $label)
+                <label class="pf-label">{{ $label }}
+                    <select class="pf-input" x-model="filter{{ ucfirst($field) }}" @change="page=1; if ('{{ $field }}' === 'province') filterMunicipality=''">
+                        <option value="">All {{ strtolower(Str::plural($label)) }}</option>
+                        <template x-for="value in matingLocations('{{ $field }}')" :key="value"><option :value="value" x-text="value"></option></template>
+                    </select>
+                </label>
+            @endforeach
+            <label class="pf-label">Record date from <input class="pf-input" type="date" x-model="filterFrom" @change="page=1"></label>
+            <label class="pf-label">Record date to <input class="pf-input" type="date" x-model="filterTo" @change="page=1"></label>
+            <label class="pf-label">Expected calving from
+                <input class="pf-input" type="date" x-model="filterCalvingFrom" @change="page=1">
+            </label>
+            <label class="pf-label">Expected calving to
+                <input class="pf-input" type="date" x-model="filterCalvingTo" @change="page=1">
+            </label>
         </div>
 
         <div class="flex flex-wrap items-center gap-4 border-b px-5 py-3">
@@ -130,38 +125,37 @@
             <button type="button" @click="showReportedPregnancies()" class="shrink-0 rounded-lg border border-blue-200 bg-white px-3 py-2 font-semibold text-blue-800 hover:bg-blue-100">Show reported records</button>
         </div>
 
-        <div class="mating-table-scroll overflow-x-auto">
-            <table class="mating-records-table w-full min-w-[2500px] table-fixed text-left text-sm">
+        <div class="mating-table-scroll pf-table-scroll" tabindex="0" role="region" aria-label="Mating records">
+            <table data-mobile-table-disabled class="pf-table mating-records-table w-full table-fixed text-left text-sm">
                 <colgroup>
                     <col class="mating-width-no"><col class="mating-width-cooperative"><col class="mating-width-farmer">
                     <col class="mating-width-animal"><col class="mating-width-date"><col class="mating-width-type">
-                    <col span="16"><col class="mating-width-actions">
+                    <col span="13" class="mating-width-standard"><col class="mating-width-expected-calving"><col class="mating-width-standard">
+                    <col class="mating-width-actual-calving"><col class="mating-width-actions">
                 </colgroup>
                 <thead class="bg-slate-100 text-xs uppercase text-slate-600">
                     <tr>
-                        <th scope="col" class="th mating-frozen mating-frozen-no">No.</th>
-                        <th scope="col" class="th mating-frozen mating-frozen-cooperative">Cooperative</th>
-                        <th scope="col" class="th mating-frozen mating-frozen-farmer">Farmer</th>
-                        <th scope="col" class="th mating-frozen mating-frozen-animal">Registry Number</th>
-                        <th scope="col" class="th mating-frozen mating-frozen-date">Mating Date</th>
-                        <th scope="col" class="th mating-frozen mating-frozen-type">Mating Type</th>
-                        <th class="th">Bull ID</th>
-                        <th class="th">Bull Name</th>
-                        <th class="th">Straws</th>
-                        <th class="th">Estrus / Heat</th>
-                        <th class="th">2nd Cycle (18–21 Days)</th>
-                        <th class="th">Expected PD (60 Days)</th>
-                        <th class="th">Expected PD (90 Days)</th>
-                        <th class="th">Mating Technician</th>
-                        <th class="th">PD Date</th>
-                        <th class="th">Months of Pregnancy</th>
-                        <th class="th">PD Result</th>
-                        <th class="th">PD Technician</th>
-                        <th class="th">Pregnancy Days</th>
-                        <th class="th">Expected Calving</th>
-                        <th scope="col" class="th">Monitoring Date</th>
-                        <th class="th">Actual Calving</th>
-                        <th scope="col" class="th mating-actions-cell">Actions</th>
+                        <th scope="col" class="pf-table-heading mating-frozen mating-frozen-no">No.</th>
+                        @foreach ([
+                            'cooperative' => ['Cooperative', 'cooperative'], 'farmer' => ['Farmer', 'farmer'],
+                            'animal_id' => ['Registry Number / Animal ID', 'animal'], 'breeding_date' => ['Mating Date', 'date'],
+                            'mating_type' => ['Mating Type', 'type'], 'bull_id' => ['Bull ID'], 'bull_name' => ['Bull Name'],
+                            'straws' => ['Straws'], 'heat_status' => ['Estrus / Heat'],
+                        ] as $key => $heading)
+                            <x-breeding-sort :field="$key" :class="isset($heading[1]) ? 'mating-frozen mating-frozen-'.$heading[1] : ''">{{ $heading[0] }}</x-breeding-sort>
+                        @endforeach
+                        <th scope="col" class="pf-table-heading">2nd Cycle (18–21 Days)</th>
+                        <th scope="col" class="pf-table-heading">Expected PD (60 Days)</th>
+                        <th scope="col" class="pf-table-heading">Expected PD (90 Days)</th>
+                        @foreach ([
+                            'mating_technician' => 'Mating Technician', 'pd_date' => 'PD Date',
+                            'pregnancy_months' => 'Months of Pregnancy', 'pd_result' => 'PD Result',
+                            'pd_technician' => 'PD Technician', 'pregnancy_days' => 'Pregnancy Days',
+                            'expected_calving' => 'Expected Calving Date', 'monitoring_date' => 'Monitoring Date', 'actual_calving' => 'Actual Calving',
+                        ] as $key => $label)
+                            <x-breeding-sort :field="$key">{{ $label }}</x-breeding-sort>
+                        @endforeach
+                        <th scope="col" class="pf-table-heading mating-actions-cell">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -170,10 +164,10 @@
                             <td class="td mating-frozen mating-frozen-no text-slate-500" x-text="(page-1)*perPage+i+1"></td>
                             <td class="td mating-frozen mating-frozen-cooperative" x-text="r.cooperative||'—'"></td>
                             <td class="td mating-frozen mating-frozen-farmer" x-text="r.farmer||'—'"></td>
-                            <td class="td mating-frozen mating-frozen-animal font-bold" x-text="r.animal_id||'—'"></td>
+                            <td class="td mating-frozen mating-frozen-animal font-bold" x-text="r.animal_id||r.inventory_animal_id||'—'"></td>
                             <td class="td mating-frozen mating-frozen-date" x-text="displayDate(r.breeding_date)"></td>
                             <td class="td mating-frozen mating-frozen-type">
-                                <span x-show="r.mating_type" class="pcc-type-pill" :class="r.mating_type==='NM'?'pcc-type-nm':'pcc-type-ai'" x-text="matingType(r)"></span>
+                                <span x-show="r.mating_type" class="breeding-badge" x-text="matingType(r)"></span>
                                 <span x-show="r.pd_only && !r.mating_type">PD only</span>
                             </td>
                             <td class="td" x-text="r.bull_id||'—'"></td>
@@ -187,7 +181,7 @@
                             <td class="td" x-text="displayDate(r.pd_date)"></td>
                             <td class="td" x-text="r.pregnancy_months!==''&&r.pregnancy_months!==null&&r.pregnancy_months!==undefined?r.pregnancy_months:'—'"></td>
                             <td class="td">
-                                <span class="rounded-full px-2 py-1 text-xs font-semibold"
+                                <span class="breeding-badge"
                                     :class="pdClass(r.pd_result)" x-text="r.pd_result||'Pending'"></span>
                             </td>
                             <td class="td" x-text="r.pd_technician||'—'"></td>
@@ -196,25 +190,32 @@
                                 <small x-show="r.pd_result==='Positive' && !r.breeding_date && estimatedPregnancyStart(r)"
                                     class="block text-slate-500" x-text="'Est. start: '+displayDate(estimatedPregnancyStart(r))"></small>
                             </td>
-                            <td class="td" x-text="r.pd_result==='Positive'?displayDate(r.expected_calving||calculateExpectedCalving(r.breeding_date)):'—'"></td>
+                            <td class="td whitespace-nowrap" x-text="displayDate(expectedCalvingFor(r))"></td>
                             <td class="td" x-text="displayDate(r.monitoring_date || r.record_date)"></td>
-                            <td class="td"><div x-text="displayDate(r.actual_calving)"></div><span x-show="isUnreportedCalf(r)" class="mt-1 inline-block rounded bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Calf drop not reported</span><span x-show="r.pregnancy_followup_complete" class="mt-1 inline-block rounded bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">Calf drop reported</span></td>
+                            <td class="td mating-actual-calving">
+                                <div class="whitespace-nowrap" x-text="displayDate(r.actual_calving)"></div>
+                                <span x-show="isUnreportedCalf(r)" class="breeding-badge is-pending mt-1">Calf drop not reported</span>
+                                <span x-show="r.pregnancy_followup_complete" class="breeding-badge is-good mt-1">Calf drop reported</span>
+                            </td>
                             <td class="td mating-actions-cell">
-                                <div x-show="!r.pd_only" class="mating-actions">
-                                    <button type="button" @click="view(r)" class="cbed-record-action cbed-record-action--view" title="View" aria-label="View">
-                                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
-                                    </button>
-                                    @if(auth()->user()->isAdmin())<button type="button" @click="edit(r)" class="cbed-record-action cbed-record-action--edit" title="Edit" aria-label="Edit">
-                                        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-                                    </button>@endif
-                                    @if(auth()->user()->isAdmin())<button type="button" @click="confirmDelete(r)" class="cbed-record-action cbed-record-action--delete" title="Delete" aria-label="Delete">
-                                        <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                                    </button>@endif
+                                <div x-show="!r.pd_only" class="farmer-row-actions">
+                                    <label class="farmer-row-action-select">
+                                        <span class="sr-only" x-text="'Action for ' + r.animal_id"></span>
+                                        <select class="dash-button" @change="const action=$event.target.value; $event.target.value=''; if(action==='view') view(r); else if(action==='edit') edit(r); else if(action==='delete') confirmDelete(r)">
+                                            <option value="" disabled selected>Choose action</option>
+                                            <option value="view">View details</option>
+                                            @if(auth()->user()->isAdmin())
+                                                <option value="edit">Edit record</option><option value="delete">Delete record</option>
+                                            @endif
+                                        </select>
+                                        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                                    </label>
                                 </div>
                             </td>
                         </tr>
                     </template>
-                    <tr x-show="filteredRecords().length===0">
+                    <tr x-show="loading"><td colspan="23" class="dash-muted px-5 py-12 text-center">Loading mating records…</td></tr>
+                    <tr x-show="!loading && filteredRecords().length===0">
                         <td colspan="23" class="px-5 py-12 text-center text-slate-500" x-text="hiddenReportedCount()>0?'No active mating records match your filters. Use Show reported records to view the imported history.':(filterYear?'No mating records for '+filterYear+' yet.':'No mating records found.')"></td>
                     </tr>
                 </tbody>
@@ -224,11 +225,9 @@
         @include('partials.table-pagination', ['count' => 'filteredRecords().length', 'page' => 'page', 'size' => 'perPage', 'pages' => 'totalPages()', 'unfilteredCount' => 'records.length'])
     </section>
 
-    <footer class="py-5 text-center text-xs text-slate-400">CBED Data System · Mating & Pregnancy Monitoring</footer>
-
     {{-- BULK ADD / EDIT MODAL --}}
     <div x-show="showBulk" x-cloak @keydown.escape.window="if(showBulk&&!saving&&!editingId&&!$refs.pendingPdDialog.open)closeModal()" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-5">
-        <div @click.outside="if(!editingId)closeModal()" role="dialog" aria-modal="true" aria-labelledby="mating-modal-title" class="max-h-[95vh] w-full overflow-hidden rounded-2xl bg-white shadow-2xl" :class="editingId?'max-w-6xl':'max-w-[98vw]'">
+        <div @click.outside="if(!editingId)closeModal()" role="dialog" aria-modal="true" aria-labelledby="mating-modal-title" class="dash-card breeding-pane max-h-[95vh] w-full overflow-hidden shadow-2xl" :class="editingId?'max-w-6xl':'max-w-[98vw]'">
             <div class="flex items-start justify-between border-b p-5">
                 <div>
                     <h3 id="mating-modal-title" class="text-xl font-bold" x-text="editingId?'Edit Mating Record':'Bulk Add Mating Records'"></h3>
@@ -427,6 +426,7 @@
 
                                     <td class="min-w-40 p-2">
                                         <input type="date" x-model="r.expected_calving" :disabled="r.pd_result!=='Positive'" class="form-input">
+                                        <p class="help-text" x-show="!r.expected_calving && expectedCalvingFor(r)" x-text="'Calculated: '+displayDate(expectedCalvingFor(r))"></p>
                                     </td>
 
                                     <td class="min-w-40 p-2">
@@ -503,6 +503,7 @@
                             </label>
                             <label x-show="pdDraft.pd_result === 'Positive'" class="text-sm font-semibold">Expected Calving
                                 <input type="date" x-model="pdDraft.expected_calving" class="form-input mt-1">
+                                <span class="help-text block" x-show="!pdDraft.expected_calving && expectedCalvingFor(pdDraft)" x-text="'Calculated: '+displayDate(expectedCalvingFor(pdDraft))"></span>
                             </label>
                             <p x-show="pdError" role="alert" class="text-sm text-rose-700 sm:col-span-2" x-text="pdError"></p>
                         </div>
@@ -529,7 +530,7 @@
                 <template x-for="f in fields" :key="f">
                     <div class="rounded-lg border p-3">
                         <p class="text-xs text-slate-500" x-text="label(f)"></p>
-                        <p class="mt-1 break-words font-semibold" x-text="selected&&selected[f]!==''&&selected[f]!=null?selected[f]:'—'"></p>
+                        <p class="mt-1 break-words font-semibold" x-text="matingDetailValue(selected,f) || '—'"></p>
                     </div>
                 </template>
                 <div class="rounded-lg border p-3">
@@ -587,20 +588,10 @@
 .action-primary{background:#0b1f3a;color:#fff}.action-primary:hover{background:#122b4d}
 .action-secondary{border:1px solid #cbd5e1;background:#fff;color:#334155}.action-secondary:hover{background:#f1f5f9}
 .th{padding:1rem}.td{padding:1rem;vertical-align:top}
-.pcc-stat-card{position:relative;overflow:hidden;border:1px solid #dce6ed;border-top:4px solid #0b5e8b;border-radius:1rem;box-shadow:0 5px 18px rgba(15,45,67,.06);transition:transform .16s ease,box-shadow .16s ease}
-.pcc-stat-card:hover{transform:translateY(-3px);box-shadow:0 14px 28px rgba(7,62,99,.13)}
-.pcc-stat-card:nth-child(2){border-top-color:#e87523}.pcc-stat-card:nth-child(3){border-top-color:#25835b}.pcc-stat-card:nth-child(4){border-top-color:#0786a5}
-.pcc-stat-icon{background:linear-gradient(145deg,#082d50,#0b6d9b)!important;color:#fff!important;border-radius:1rem;box-shadow:0 8px 18px rgba(7,62,99,.2)}
-.pcc-stat-card:nth-child(2) .pcc-stat-icon{background:linear-gradient(145deg,#a94b0b,#f28a32)!important}.pcc-stat-card:nth-child(3) .pcc-stat-icon{background:linear-gradient(145deg,#176342,#38a36f)!important}.pcc-stat-card:nth-child(4) .pcc-stat-icon{background:linear-gradient(145deg,#075785,#0798b6)!important}
-.pcc-stat-icon [class*="text-"]{color:#fff!important}
-.pcc-records-panel{border-color:#dce6ed;box-shadow:0 7px 24px rgba(15,45,67,.06)}
-.pcc-records-panel>div:first-child{border-bottom-color:#e3ebf0}
-.pcc-records-panel thead{background:#103c60!important;color:#fff!important;border-bottom:3px solid #e8b22f}
-.pcc-records-panel .th{color:#fff!important}
-.mating-table-scroll{container-type:inline-size}
+.mating-table-scroll{container-type:inline-size;isolation:isolate}
 .mating-records-table{
     --mating-no:3.5rem;--mating-cooperative:12rem;--mating-farmer:10rem;
-    --mating-animal:8rem;--mating-date:9rem;--mating-type:11rem;
+    --mating-animal:14rem;--mating-date:9rem;--mating-type:11rem;
     border-collapse:separate;border-spacing:0;
 }
 .mating-width-no{width:var(--mating-no)}
@@ -609,17 +600,20 @@
 .mating-width-animal{width:var(--mating-animal)}
 .mating-width-date{width:var(--mating-date)}
 .mating-width-type{width:var(--mating-type)}
-.mating-width-actions{width:8.75rem}
+.mating-width-standard{width:12.75rem}
+.mating-width-expected-calving{width:13rem}
+.mating-width-actual-calving{width:13rem}
+.mating-width-actions{width:10rem}
+.mating-records-table .mating-actual-calving .breeding-badge{max-width:100%;white-space:normal}
 .mating-records-table .mating-actions-cell{padding-inline:.625rem;text-align:center}
-.mating-actions{display:flex;justify-content:center;gap:.25rem}
-.mating-actions .cbed-record-action{flex:0 0 2.25rem;height:2.25rem;margin:0;padding:0}
-.mating-records-table :is(th,td){overflow-wrap:anywhere}
+.mating-records-table td{overflow-wrap:anywhere}
+.mating-dashboard thead th,.mating-records-table .pf-sort{white-space:nowrap;overflow-wrap:normal;word-break:normal}
 .mating-records-table .mating-frozen{position:sticky;padding-inline:.625rem;box-shadow:1px 0 0 #e2e8f0}
 .mating-records-table tbody td{border-bottom:1px solid #f1f5f9}
 .mating-records-table tbody .mating-frozen{z-index:2;background-color:#fff}
-.pcc-records-panel .mating-records-table tbody tr:hover .mating-frozen{background-color:#f0f8fb}
-.mating-records-table thead .mating-frozen{z-index:3;background:#103c60;box-shadow:none}
-.mating-records-table thead th{border-bottom:3px solid #e8b22f}
+.mating-records-table tbody tr:hover .mating-frozen{background-color:var(--dash-surface)}
+.mating-records-table thead .mating-frozen{z-index:3;box-shadow:none}
+.mating-records-table .pf-sort{text-align:left}
 .mating-frozen-no{left:0}
 .mating-frozen-cooperative{left:var(--mating-no)}
 .mating-frozen-farmer{left:calc(var(--mating-no) + var(--mating-cooperative))}
@@ -627,16 +621,15 @@
 .mating-frozen-date{left:calc(var(--mating-no) + var(--mating-cooperative) + var(--mating-farmer) + var(--mating-animal))}
 .mating-frozen-type{left:calc(var(--mating-no) + var(--mating-cooperative) + var(--mating-farmer) + var(--mating-animal) + var(--mating-date))}
 @container (max-width:760px){
-    .mating-records-table :is(.mating-frozen-date,.mating-frozen-type){position:static;box-shadow:none}
+    .mating-records-table :is(.mating-frozen-date,.mating-frozen-type){left:auto;box-shadow:none}
+    .mating-records-table tbody :is(.mating-frozen-date,.mating-frozen-type){position:static}
 }
 @container (max-width:540px){
-    .mating-records-table :is(.mating-frozen-farmer,.mating-frozen-animal){position:static;box-shadow:none}
+    .mating-records-table :is(.mating-frozen-cooperative,.mating-frozen-farmer){left:auto;box-shadow:none}
+    .mating-records-table tbody :is(.mating-frozen-cooperative,.mating-frozen-farmer){position:static}
+    .mating-records-table .mating-frozen-animal{left:var(--mating-no)}
 }
-.pcc-records-panel .filter-input:focus{border-color:#0786a5;box-shadow:0 0 0 3px rgba(7,134,165,.14)}
-.pcc-type-pill{display:inline-flex;align-items:center;white-space:nowrap;border-radius:999px;padding:.35rem .65rem;font-size:.7rem;font-weight:800}
 .mating-records-table .pcc-type-pill{white-space:normal}
-.pcc-type-ai{background:#fff0e3;color:#a94b0b}.pcc-type-nm{background:#e6f5eb;color:#176342}
-.pcc-records-panel tbody tr{transition:background-color .14s ease}.pcc-records-panel tbody tr:hover{background:#f0f8fb}
 </style>
 @endpush
 

@@ -3,6 +3,12 @@
 @section('page-heading', $directory[0])
 @section('inlineCalfDropNotifications', '1')
 
+@section('workspaceBodyClass', 'dashboard-workspace')
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/private-farmers.css') }}">
+@endpush
+
 @section('content')
 @php
     $privateFarmers = $role === 'private-farmers';
@@ -10,22 +16,27 @@
         ? ['name' => 'Farmer Name', 'herd_code' => 'Herd Code', 'barangay' => 'Barangay']
         : ['name' => 'Name'];
     $entryFields += ['municipality' => 'Municipality', 'province' => 'Province', 'phone' => 'Phone Number'];
-    $columns = $privateFarmers
-        ? ['No.', 'Farmer Name', 'Herd Code', 'Barangay', 'Municipality', 'Province', 'Phone Number', 'Action']
-        : ['Name', 'Role', 'Municipality', 'Province', 'Phone number'];
+    $tableAnchor = $privateFarmers ? 'private-farmer-records' : 'milk-contact-records';
+    $directoryUrl = route('ui.'.$role);
+    $filterLabels = ['herd_code' => ['Herd Code', 'Herd Codes'], 'barangay' => ['Barangay', 'Barangays'],
+        'municipality' => ['Municipality', 'Municipalities'], 'province' => ['Province', 'Provinces']];
 @endphp
-<div x-data>
-    <x-admin-page-header :page="$role" :title="$directory[0]" section="Directories">
+<div x-data class="livestock-dashboard private-farmer-workspace">
+    <header class="dash-header">
+        <div>
+            <p class="dash-breadcrumb">Directories <span aria-hidden="true">/</span> {{ $privateFarmers ? 'Private Farmers' : 'Milk Contacts' }}</p>
+            <h1>{{ $directory[0] }}</h1>
+        </div>
         @if (auth()->user()->isAdmin())
-            <button type="button" class="cbed-add-button" @click="$refs.contactEntry.showModal()" aria-haspopup="dialog" aria-controls="contact-entry">
+            <button type="button" class="dash-button pf-primary" @click="$refs.contactEntry.showModal()" aria-haspopup="dialog" aria-controls="contact-entry">
                 <i class="fa-solid fa-plus" aria-hidden="true"></i> Add {{ $directory[1] }}
             </button>
         @endif
-    </x-admin-page-header>
+    </header>
 
     @if (auth()->user()->isAdmin())
         <dialog id="contact-entry" x-ref="contactEntry" aria-labelledby="contact-entry-title"
-                class="m-auto max-h-[92vh] w-[calc(100%-2rem)] max-w-xl overflow-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60"
+                class="pf-dialog m-auto w-[calc(100%-2rem)] max-w-xl p-0"
                 @if ($errors->contactEntry->any()) x-init="$el.showModal()" @endif>
             <form method="post" action="{{ route('ui.'.$role.'.store') }}">
                 @csrf
@@ -37,22 +48,23 @@
                 </header>
                 <div class="grid gap-4 p-5 sm:grid-cols-2">
                     @if ($milkRoles)
-                        <label class="block text-sm font-medium">
+                        <label class="pf-label">
                             Role
-                            <select name="contact_role" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+                            <select name="contact_role" required class="pf-input"
+                                    @error('contact_role', 'contactEntry') aria-invalid="true" aria-describedby="contact-role-error" @enderror>
                                 <option value="">Select role</option>
                                 @foreach ($milkRoles as $value => $label)
                                     <option value="{{ $value }}" @selected(old('contact_role', $selectedRole) === $value)>{{ $label }}</option>
                                 @endforeach
                             </select>
-                            @error('contact_role', 'contactEntry')<span class="mt-1 block text-rose-700">{{ $message }}</span>@enderror
+                            @error('contact_role', 'contactEntry')<span id="contact-role-error" class="mt-1 block text-rose-700">{{ $message }}</span>@enderror
                         </label>
                     @endif
                     @foreach ($entryFields as $field => $label)
-                        <label class="block text-sm font-medium">
+                        <label class="pf-label">
                             {{ $label }}
                             <input name="{{ $field }}" type="{{ $field === 'phone' ? 'tel' : 'text' }}" value="{{ old($field) }}"
-                                   class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                                   class="pf-input"
                                    maxlength="{{ match($field) { 'name' => 160, 'phone' => 32, 'herd_code' => 60, default => 120 } }}"
                                    @required($field === 'name') @if ($field === 'name') autofocus @endif
                                    @error($field, 'contactEntry') aria-invalid="true" aria-describedby="contact-{{ $field }}-error" @enderror>
@@ -63,78 +75,68 @@
                     @endforeach
                 </div>
                 <footer class="flex justify-end gap-2 border-t border-slate-200 p-4">
-                    <button type="button" class="cbed-page-button" @click="$refs.contactEntry.close()">Cancel</button>
-                    <button type="submit" class="cbed-save-button">Save</button>
+                    <button type="button" class="dash-button" @click="$refs.contactEntry.close()">Cancel</button>
+                    <button type="submit" class="dash-button pf-primary">{{ $privateFarmers ? 'Save' : 'Save Contact' }}</button>
                 </footer>
             </form>
         </dialog>
     @endif
 
-    @if (session('success'))
-        <p role="status" class="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{{ session('success') }}</p>
-    @endif
-
-    <section @class(['cbed-card overflow-hidden', 'private-farmer-directory' => $privateFarmers])>
-        @if ($privateFarmers)
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
-                <h2 class="text-lg font-bold text-[#12345a]">Private Farmer Records</h2>
-                <div class="flex flex-wrap gap-2">
-                    <span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold">{{ number_format($contacts->total()) }} records</span>
-                    <x-reset-filters :href="route('ui.private-farmers', ['per_page' => $contacts->perPage()])" />
-                </div>
+    <section id="{{ $tableAnchor }}" class="dash-card private-farmer-directory">
+        <div class="dash-panel-heading pf-section-heading">
+            <div>
+                <h2>{{ $privateFarmers ? 'Private Farmer Records' : 'Milk Contacts' }}</h2>
+                <p class="dash-muted"><strong>{{ number_format($contacts->total()) }}</strong> matching {{ Str::plural('record', $contacts->total()) }}</p>
             </div>
-            <form method="get" action="{{ route('ui.private-farmers') }}" data-auto-filters
-                  class="grid grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50 p-5 sm:grid-cols-2 xl:grid-cols-6">
-                <input type="hidden" name="per_page" value="{{ $contacts->perPage() }}">
-                <div class="xl:col-span-2">
-                    <label for="private-farmers-search" class="filter-label">Search</label>
-                    <input id="private-farmers-search" name="q" type="search" value="{{ $search }}"
-                           placeholder="Farmer name, herd code, or location" class="filter-input">
-                </div>
-                @foreach (['herd_code' => ['Herd Code', 'Herd Codes'], 'barangay' => ['Barangay', 'Barangays'], 'municipality' => ['Municipality', 'Municipalities'], 'province' => ['Province', 'Provinces']] as $field => [$label, $plural])
-                    <div>
-                        <label for="private-farmers-{{ $field }}" class="filter-label">{{ $label }}</label>
-                        <select id="private-farmers-{{ $field }}" name="{{ $field }}" class="filter-input">
-                            <option value="">All {{ $plural }}</option>
-                            @foreach ($filterOptions[$field] as $value)
-                                <option value="{{ $value }}" @selected($filters[$field] === $value)>{{ $value }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                @endforeach
-                <noscript><button type="submit" class="cbed-page-button">Apply Filters</button></noscript>
-            </form>
-        @else
-        <form method="get" action="{{ route('ui.'.$role) }}" class="flex flex-wrap items-end gap-3 p-5">
+        </div>
+        <form method="get" action="{{ $directoryUrl }}#{{ $tableAnchor }}" data-auto-filters
+              @class(['pf-toolbar', 'pf-directory-toolbar' => $privateFarmers, 'pf-milk-toolbar' => !$privateFarmers])>
             <input type="hidden" name="per_page" value="{{ $contacts->perPage() }}">
-            <label class="text-sm font-medium">
-                Search
-                <input name="q" value="{{ $search }}" placeholder="{{ $privateFarmers ? 'Farmer name, herd code, or location' : 'Name, municipality, or province' }}" class="mt-1 block rounded-lg border border-slate-300 px-3 py-2">
-            </label>
+            <input type="hidden" name="sort" value="{{ $sort }}">
+            <input type="hidden" name="direction" value="{{ $direction }}">
+            <div class="pf-search">
+                <label for="{{ $role }}-search" class="pf-label">{{ $privateFarmers ? 'Search private farmers' : 'Search milk contacts' }}</label>
+                <input id="{{ $role }}-search" name="q" type="search" value="{{ $search }}"
+                       placeholder="{{ $privateFarmers ? 'Name, herd code, location or phone' : 'Name, location or phone' }}" class="pf-input">
+            </div>
             @if ($milkRoles)
-                <label class="text-sm font-medium">
-                    Role
-                    <select name="contact_role" class="mt-1 block rounded-lg border border-slate-300 px-3 py-2">
+                <div>
+                    <label for="milk-contacts-role" class="pf-label">Role</label>
+                    <select id="milk-contacts-role" name="contact_role" class="pf-input">
                         <option value="">All roles</option>
                         @foreach ($milkRoles as $value => $label)
                             <option value="{{ $value }}" @selected($selectedRole === $value)>{{ $label }}</option>
                         @endforeach
                     </select>
-                </label>
+                </div>
             @endif
-            <button type="submit" class="cbed-page-button">Search</button>
-            @if ($search !== '' || $selectedRole !== '')
-                <a class="cbed-page-button" href="{{ route('ui.'.$role, ['per_page' => $contacts->perPage()]) }}">Clear filters</a>
-            @endif
-        </form>
-        @endif
-        <div class="overflow-x-auto">
-            <table @class(['w-full text-left text-sm', 'min-w-[64rem] private-farmer-table' => $privateFarmers, 'min-w-[35rem]' => !$privateFarmers])>
-                <thead @class(['bg-slate-100 text-slate-700', 'text-xs uppercase tracking-wide' => $privateFarmers])>
-                    <tr>
-                        @foreach ($columns as $column)
-                            <th scope="col" class="px-5 py-3">{{ $column }}</th>
+            @foreach ($filterOptions as $field => $options)
+                @php([$label, $plural] = $filterLabels[$field])
+                <div>
+                    <label for="{{ $role }}-{{ $field }}" class="pf-label">{{ $label }}</label>
+                    <select id="{{ $role }}-{{ $field }}" name="{{ $field }}" class="pf-input">
+                        <option value="">All {{ $plural }}</option>
+                        @foreach ($options as $value)
+                            <option value="{{ $value }}" @selected($filters[$field] === $value)>{{ $value }}</option>
                         @endforeach
+                    </select>
+                </div>
+            @endforeach
+            <a class="dash-button pf-clear" href="{{ route('ui.'.$role, ['per_page' => $contacts->perPage()]) }}#{{ $tableAnchor }}">Clear Filters</a>
+            <noscript><button type="submit" class="dash-button">Apply Filters</button></noscript>
+        </form>
+        <div class="pf-table-scroll" tabindex="0" role="region" aria-label="{{ $directory[0] }} records">
+            <table data-mobile-table-disabled @class(['pf-table w-full text-left text-sm', 'min-w-[52rem]' => $privateFarmers, 'min-w-[36rem]' => !$privateFarmers])>
+                <thead>
+                    <tr>
+                        @if ($privateFarmers)<th scope="col" class="pf-table-heading">No.</th>@endif
+                        @foreach ($sortColumns as $field => $label)
+                            @php($sortUrl = route('ui.'.$role, request()->except(['page', 'sort', 'direction']) + ['sort' => $field, 'direction' => $sort === $field && $direction === 'asc' ? 'desc' : 'asc']))
+                            <x-private-farmer-sort :field="$field" :sort="$sort" :direction="$direction" :href="$sortUrl.'#'.$tableAnchor" :class="$field === 'name' ? 'pf-pinned' : ''">
+                                {{ $label }}
+                            </x-private-farmer-sort>
+                        @endforeach
+                        @if ($privateFarmers)<th scope="col" class="pf-table-heading">Action</th>@endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -142,28 +144,45 @@
                         <tr>
                             @if ($privateFarmers)
                                 <td class="px-5 py-3">{{ $contacts->firstItem() + $loop->index }}</td>
-                                <th scope="row" class="px-5 py-3 font-semibold">
-                                    <a class="text-blue-800 underline-offset-2 hover:underline" href="{{ route('ui.private-farmers.profile', $contact->id) }}">{{ $contact->name }}</a>
+                                <th scope="row" class="pf-pinned px-5 py-3 font-semibold">
+                                    <a class="pf-profile-link" href="{{ route('ui.private-farmers.profile', $contact->id) }}">{{ $contact->name }}</a>
                                 </th>
                                 <td class="px-5 py-3">{{ $contact->herd_code ?? '—' }}</td>
                                 <td class="px-5 py-3">{{ $contact->barangay ?? '—' }}</td>
                             @else
-                                <th scope="row" class="px-5 py-3 font-semibold">{{ $contact->name }}</th>
-                                <td class="px-5 py-3">{{ $milkRoles[$contact->role] }}</td>
+                                <th scope="row" class="pf-pinned px-5 py-3 font-semibold">{{ $contact->name }}</th>
+                                <td class="px-5 py-3"><span class="pf-role-label">{{ $milkRoles[$contact->role] }}</span></td>
                             @endif
                             <td class="px-5 py-3">{{ $contact->municipality ?? '—' }}</td>
                             <td class="px-5 py-3">{{ $contact->province ?? '—' }}</td>
-                            <td class="px-5 py-3">{{ $contact->phone ?? '—' }}</td>
+                            <td class="whitespace-nowrap px-5 py-3">
+                                @php($dialNumber = $privateFarmers ? '' : preg_replace('/[^0-9+]/', '', $contact->phone ?? ''))
+                                @if ($dialNumber !== '')
+                                    <a class="pf-profile-link" href="tel:{{ $dialNumber }}">{{ $contact->phone }}</a>
+                                @else
+                                    {{ $contact->phone ?? '—' }}
+                                @endif
+                            </td>
                             @if ($privateFarmers)
                                 <td class="px-5 py-3">
-                                    <a href="{{ route('ui.private-farmers.profile', $contact->id) }}" class="cbed-record-action cbed-record-action--view" title="View profile" aria-label="View profile for {{ $contact->name }}">
-                                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                                    <a href="{{ route('ui.private-farmers.profile', $contact->id) }}" class="dash-button pf-action" aria-label="View profile for {{ $contact->name }}">
+                                        View profile <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
                                     </a>
                                 </td>
                             @endif
                         </tr>
                     @empty
-                        <tr><td colspan="{{ count($columns) }}" class="px-5 py-8 text-center text-slate-500">No matching contacts found.</td></tr>
+                        <tr>
+                            <td colspan="{{ count($sortColumns) + ($privateFarmers ? 2 : 0) }}" class="px-5 py-10 text-center">
+                                @if ($privateFarmers)
+                                    <p class="dash-muted">No private farmers match your filters.</p>
+                                @elseif ($search !== '' || $selectedRole !== '' || array_filter($filters, fn ($value) => $value !== ''))
+                                    <p class="dash-muted">No milk contacts match your search and filters.</p>
+                                @else
+                                    <p class="dash-muted">No milk contacts have been added yet.</p>
+                                @endif
+                            </td>
+                        </tr>
                     @endforelse
                 </tbody>
             </table>
@@ -172,16 +191,3 @@
     </section>
 </div>
 @endsection
-
-@push('styles')
-<style>
-    .private-farmer-directory .filter-label { display: block; margin-bottom: .375rem; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #64748b; }
-    .private-farmer-directory .filter-input { width: 100%; border: 1px solid #cbd5e1; border-radius: .5rem; background: #fff; padding: .625rem .75rem; font-size: .875rem; color: #1e293b; }
-    .private-farmer-directory .filter-input:focus { outline: none; border-color: #0786a5; box-shadow: 0 0 0 3px rgba(7, 134, 165, .14); }
-    .private-farmer-table { border-collapse: separate; border-spacing: 0; }
-    .private-farmer-table thead th { background: #103c60; color: #fff; border-bottom: 3px solid #e8b22f; white-space: nowrap; }
-    .private-farmer-table tbody tr:nth-child(even) { background: #f8fafc; }
-    .private-farmer-table tbody tr:hover { background: #f0f8fb; }
-    .private-farmer-table tbody :is(td, th) { border-bottom: 1px solid #e8edf3; vertical-align: middle; }
-</style>
-@endpush

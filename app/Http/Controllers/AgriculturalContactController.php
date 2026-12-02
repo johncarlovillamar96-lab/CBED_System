@@ -70,13 +70,20 @@ class AgriculturalContactController extends Controller
         $directoryQuery = DB::table('agricultural_contacts')->whereIn('role', $roles);
         $filterOptions = [];
         $filters = [];
-        if ($role === 'private-farmers') {
-            foreach (['herd_code', 'barangay', 'municipality', 'province'] as $field) {
-                $filterOptions[$field] = (clone $directoryQuery)->whereNotNull($field)->where($field, '!=', '')
-                    ->distinct()->orderBy($field)->pluck($field);
-                $filters[$field] = trim($request->string($field)->toString());
-            }
+        $filterFields = $milkRoles ? ['municipality', 'province'] : ['herd_code', 'barangay', 'municipality', 'province'];
+        $optionQuery = DB::table('agricultural_contacts')->whereIn('role', $milkRoles ? array_keys($milkRoles) : [$role]);
+        foreach ($filterFields as $field) {
+            $filterOptions[$field] = (clone $optionQuery)->whereNotNull($field)->where($field, '!=', '')
+                ->distinct()->orderBy($field)->pluck($field);
+            $filters[$field] = trim($request->string($field)->toString());
         }
+        $sortColumns = $milkRoles
+            ? ['name' => 'Name', 'role' => 'Role']
+            : ['name' => 'Farmer Name', 'herd_code' => 'Herd Code', 'barangay' => 'Barangay'];
+        $sortColumns += ['municipality' => 'Municipality', 'province' => 'Province', 'phone' => 'Phone Number'];
+        $requestedSort = $request->string('sort')->toString();
+        $sort = isset($sortColumns[$requestedSort]) ? $requestedSort : 'name';
+        $direction = $request->query('direction') === 'desc' ? 'desc' : 'asc';
         $filtered = clone $directoryQuery;
         foreach (array_filter($filters, fn ($value) => $value !== '') as $field => $value) {
             $filtered->where($field, $value);
@@ -84,14 +91,15 @@ class AgriculturalContactController extends Controller
         $contacts = $filtered->when($search !== '', function ($query) use ($search, $role) {
                 $pattern = '%'.$search.'%';
                 $query->where(fn ($matches) => $matches->where('name', 'like', $pattern)
-                    ->orWhere('municipality', 'like', $pattern)->orWhere('province', 'like', $pattern)
+                    ->orWhere('municipality', 'like', $pattern)->orWhere('province', 'like', $pattern)->orWhere('phone', 'like', $pattern)
                     ->when($role === 'private-farmers', fn ($private) => $private
                         ->orWhere('herd_code', 'like', $pattern)->orWhere('barangay', 'like', $pattern)));
             })
-            ->orderBy('name')->orderBy('id')->paginate(TablePagination::size($request))->withQueryString();
+            ->orderBy($sort, $direction)->orderBy('id')->paginate(TablePagination::size($request))
+            ->withQueryString()->fragment($milkRoles ? 'milk-contact-records' : 'private-farmer-records');
 
         return view('agricultural-contacts', compact(
-            'directory', 'contacts', 'role', 'search', 'milkRoles', 'selectedRole', 'filters', 'filterOptions'
+            'directory', 'contacts', 'role', 'search', 'milkRoles', 'selectedRole', 'filters', 'filterOptions', 'sort', 'direction', 'sortColumns'
         ));
     }
 
@@ -107,11 +115,14 @@ class AgriculturalContactController extends Controller
         $snapshot = DB::table('private_farmer_workbooks')->where('contact_id', $contact)->where('tab', $tab)->value('sheets');
         $sheets = PrivateFarmerWorkbook::sheetsForTab($tab, $snapshot);
         $sheetIndex = $request->integer('sheet');
-        $sheet = $sheets[$sheetIndex] ?? $sheets[0] ?? null;
+        $sheetIndex = isset($sheets[$sheetIndex]) ? $sheetIndex : 0;
+        $sheet = $sheets[$sheetIndex] ?? null;
         $analytics = \App\Support\PrivateFarmerAnalytics::forSheet($tab, $sheet);
         $hasWorkbook = $snapshot !== null;
         $search = trim($request->string('q')->toString());
-        $searchColumn = $request->integer('column', -1);
+        $searchColumn = $sheet !== null ? $request->integer('column', -1) : $request->string('column', '-1')->toString();
+        $sort = $request->string('sort')->toString();
+        $direction = $request->query('direction') === 'desc' ? 'desc' : 'asc';
         $mode = $request->string('mode')->toString();
         $selectedIndex = $request->integer('record', -1);
         $revision = $snapshot !== null ? hash('sha256', $snapshot) : null;
@@ -142,15 +153,29 @@ class AgriculturalContactController extends Controller
                     ? mb_stripos((string) ($row[$searchColumn] ?? ''), $search) !== false
                     : collect($row)->contains(fn ($value) => mb_stripos((string) $value, $search) !== false));
             }
+            if (isset($columns[$sort]) && filled($columns[$sort])) {
+                $rows = $rows->sort(function ($left, $right) use ($sort, $direction) {
+                    $a = $left[$sort] ?? null;
+                    $b = $right[$sort] ?? null;
+                    if (blank($a) || blank($b)) {
+                        return (int) blank($a) <=> (int) blank($b);
+                    }
+                    $order = is_numeric($a) && is_numeric($b) ? $a <=> $b : strnatcasecmp((string) $a, (string) $b);
+
+                    return $direction === 'desc' ? -$order : $order;
+                });
+            } else {
+                $sort = '';
+            }
             $size = TablePagination::size($request);
             $page = min(max(1, LengthAwarePaginator::resolveCurrentPage()), max(1, (int) ceil($rows->count() / $size)));
             $records = (new LengthAwarePaginator(
                 $rows->forPage($page, $size), $rows->count(), $size, $page,
                 ['path' => $request->url()]
-            ))->appends($request->except(['mode', 'record', 'revision']));
+            ))->appends($request->except(['mode', 'record', 'revision']))->fragment('private-worksheet');
 
             return view('private-farmer-profile', compact('farmer', 'tabs', 'tab', 'tabTitle', 'columns', 'records', 'sheets', 'sheet', 'hasWorkbook',
-                'search', 'searchColumn', 'mode', 'selectedIndex', 'selectedRow', 'revision', 'analytics'));
+                'search', 'searchColumn', 'mode', 'selectedIndex', 'selectedRow', 'revision', 'analytics', 'sort', 'direction', 'sheetIndex'));
         }
         $herdCode = trim((string) $farmer->herd_code);
         $herdIds = $herdCode === '' ? collect() : DB::table('cooperatives')->where('cooperative_code', $herdCode)->pluck('id');
@@ -167,10 +192,24 @@ class AgriculturalContactController extends Controller
             $query->where(fn ($records) => $records->whereIn('carabao_id', $animals)
                 ->orWhere(fn ($unlinked) => $unlinked->whereNull('carabao_id')->whereIn('cooperative_id', $herdIds)));
         }
-        $records = $query->orderByDesc('id')->paginate(TablePagination::size($request), array_keys($columns))->withQueryString();
+        if ($search !== '') {
+            $searchFields = isset($columns[$searchColumn]) ? [$searchColumn] : array_keys($columns);
+            $query->where(function ($matches) use ($searchFields, $search) {
+                foreach ($searchFields as $field) {
+                    $matches->orWhere($field, 'like', '%'.$search.'%');
+                }
+            });
+        }
+        if (isset($columns[$sort])) {
+            $query->orderBy($sort, $direction);
+        } else {
+            $sort = '';
+        }
+        $records = $query->orderByDesc('id')->paginate(TablePagination::size($request), array_keys($columns))
+            ->withQueryString()->fragment('private-worksheet');
 
         return view('private-farmer-profile', compact('farmer', 'tabs', 'tab', 'tabTitle', 'columns', 'records', 'sheets', 'sheet', 'hasWorkbook',
-            'search', 'searchColumn', 'mode', 'selectedIndex', 'selectedRow', 'revision', 'analytics'));
+            'search', 'searchColumn', 'mode', 'selectedIndex', 'selectedRow', 'revision', 'analytics', 'sort', 'direction', 'sheetIndex'));
     }
 
     public function importPrivateFarmerWorkbook(Request $request, int $contact, PrivateFarmerWorkbook $importer)

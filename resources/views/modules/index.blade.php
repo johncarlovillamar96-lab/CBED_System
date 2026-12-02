@@ -4,6 +4,10 @@
 
 @section('title', $moduleTitle ?? ucfirst(str_replace('-', ' ', $module ?? 'Module')))
 @section('dataSource', 'database')
+@if ($module === 'fhpr')
+    @section('workspaceBodyClass', 'dashboard-workspace')
+    @include('partials.breeding-directory-assets')
+@endif
 
 @section('content')
 
@@ -74,9 +78,23 @@
     }
 @endphp
 
-<div class="mating-dashboard management-page min-w-0 bg-slate-50 text-slate-800">
+<div @class(['min-w-0', 'livestock-dashboard private-farmer-workspace breeding-workspace' => $module === 'fhpr',
+    'mating-dashboard management-page bg-slate-50 text-slate-800' => $module !== 'fhpr'])>
 
     {{-- PAGE HEADER --}}
+    @if ($module === 'fhpr')
+        <header class="dash-header">
+            <div><p class="dash-breadcrumb">Animal Management <span aria-hidden="true">/</span> Breeding</p><h1>{{ $pageTitle }}</h1></div>
+            <div class="pf-actions">
+                <a href="{{ route('modules.export', $module) }}" class="dash-button"><i class="fa-solid fa-download" aria-hidden="true"></i> Export</a>
+                @if(auth()->user()->isAdmin())
+                    <button type="button" class="dash-button pf-primary" aria-haspopup="dialog" aria-controls="fhpr-csv-import" onclick="document.getElementById('fhpr-csv-import').showModal()">
+                        <i class="fa-solid fa-upload" aria-hidden="true"></i> Import
+                    </button>
+                @endif
+            </div>
+        </header>
+    @else
     <x-admin-page-header :page="$module" :title="$pageTitle" :description="$pageDescription" :section="in_array($module, ['farmers', 'cooperatives'], true) ? 'Workspace' : 'Animal Management'">
         <a href="{{ route('modules.export', $module) }}" class="action-secondary">
             <i class="fa-solid fa-file-export"></i> {{ in_array($module, ['health', 'fhpr', 'milk', 'bcs', 'meat', 'manure', 'mtd', 'exits'], true) ? 'Export' : 'Export CSV' }}
@@ -101,6 +119,7 @@
             @if(auth()->user()->isAdmin())<button type="button" x-data @click="$dispatch('exit-record',{mode:'add'})" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Exit</button>@endif
         @endif
     </x-admin-page-header>
+    @endif
 
     {{-- SUCCESS / ERROR MESSAGES --}}
     @if(session('success') && in_array($module, ['mtd', 'exits'], true))
@@ -248,6 +267,16 @@
             </div>
         @endforeach
     </div>
+    @elseif($module === 'fhpr')
+    <section class="dash-kpis" aria-label="Breeding summary totals">
+        @foreach ($summaryCards as $card)
+            <article class="dash-card dash-kpi">
+                <div class="flex items-center justify-between gap-2"><h2>{{ $card['title'] }}</h2><i class="fa-solid {{ $card['icon'] }}" aria-hidden="true"></i></div>
+                <p class="dash-kpi-value">{{ $card['value'] }}</p>
+                <p class="dash-muted">{{ $card['description'] }}</p>
+            </article>
+        @endforeach
+    </section>
     @else
     <div class="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 {{ $module === 'exits' ? 'xl:grid-cols-5' : 'xl:grid-cols-4' }}">
         @foreach($summaryCards as $card)
@@ -268,9 +297,11 @@
     @endif
 
     {{-- RECORDS TABLE --}}
-    <section @if(in_array($module, ['health', 'bcs', 'milk'], true)) id="{{ $module }}-records-panel" data-async-records-panel @endif class="pcc-records-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section @if(in_array($module, ['health', 'bcs', 'milk'], true)) id="{{ $module }}-records-panel" data-async-records-panel @elseif($module === 'fhpr') id="fhpr-records" @endif
+        @class(['dash-card breeding-directory breeding-table-anchor' => $module === 'fhpr',
+            'pcc-records-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm' => $module !== 'fhpr'])>
 
-        <div class="flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="{{ $module === 'fhpr' ? 'dash-panel-heading pf-section-heading' : 'flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between' }}">
             <div>
                 <h2 class="text-lg font-bold text-[#12345a]">{{ $module === 'milk' ? 'Milk Production Records' : $pageTitle.' Records' }}</h2>
                 @unless(in_array($module, ['health', 'meat', 'manure', 'mtd', 'exits'], true))
@@ -278,22 +309,28 @@
                 @endunless
             </div>
             <div class="flex gap-2">
-                <span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold">
-                    {{ number_format($totalRecords) }} records
+                <span class="{{ $module === 'fhpr' ? 'dash-muted self-center' : 'rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold' }}">
+                    @if($module === 'fhpr')<strong class="breeding-count">{{ number_format($totalRecords) }}</strong> matching records
+                    @else {{ number_format($totalRecords) }} records @endif
                 </span>
-                @if($module === 'fhpr' || (!$detailedSearch && ($searchValue !== '' || ($module === 'milk' && collect($milkFilters)->contains(fn($value)=>$value!=='')))))
+                @if($module === 'fhpr')
+                    <a href="{{ url()->current() }}?per_page={{ $rows->perPage() }}#fhpr-records" class="dash-button">Clear Filters</a>
+                @elseif(!$detailedSearch && ($searchValue !== '' || ($module === 'milk' && collect($milkFilters)->contains(fn($value)=>$value!==''))))
                     <x-reset-filters :href="url()->current()" />
                 @endif
             </div>
         </div>
 
         {{-- SEARCH --}}
-        <form method="GET" action="{{ url()->current() }}" data-auto-filters
-              class="grid grid-cols-1 gap-3 border-b bg-slate-50 p-5 sm:grid-cols-2 {{ match (true) { $module === 'fhpr' => 'xl:grid-cols-9 xl:items-end', $detailedSearch => 'xl:grid-cols-8', default => 'xl:grid-cols-6' } }}">
+        <form method="GET" action="{{ url()->current() }}{{ $module === 'fhpr' ? '#fhpr-records' : '' }}" data-auto-filters
+              class="{{ $module === 'fhpr' ? 'pf-toolbar breeding-toolbar' : 'grid grid-cols-1 gap-3 border-b bg-slate-50 p-5 sm:grid-cols-2 '.($detailedSearch ? 'xl:grid-cols-8' : 'xl:grid-cols-6') }}">
             @if(in_array($module, ['health', 'fhpr'], true))
                 <input type="hidden" name="per_page" value="{{ $rows->perPage() }}">
             @endif
-            <div class="sm:col-span-2 {{ $detailedSearch ? 'xl:col-span-2' : 'xl:col-span-4' }}">
+            @if($module === 'fhpr' && $fhprSort !== '')
+                <input type="hidden" name="sort" value="{{ $fhprSort }}"><input type="hidden" name="direction" value="{{ $fhprDirection }}">
+            @endif
+            <div class="{{ $module === 'fhpr' ? 'breeding-search' : 'sm:col-span-2 '.($detailedSearch ? 'xl:col-span-2' : 'xl:col-span-4') }}">
                 <label for="search" class="filter-label">{{ $detailedSearch && $module !== 'fhpr' ? 'Search Records' : 'Search' }}</label>
                 <input id="search" type="search" name="search" value="{{ $searchValue }}"
                        class="filter-input" placeholder="{{ match($module) { 'health' => 'Farmer, registry number, tag, or service', 'bcs', 'mtd' => 'Farmer, cooperative, animal ID, or tag', 'fhpr' => 'Animal, farmer, bull ID/name, technician', 'exits' => 'Farmer, animal, or exit reason', 'milk' => 'Cooperative or farmer name...', 'meat', 'manure' => 'Cooperative name or code', default => 'Search records...' } }}">
@@ -329,6 +366,18 @@
                         @endforeach
                     </select>
                 </div>
+                @foreach (['province' => 'Province', 'municipality' => 'Municipality'] as $field => $label)
+                    <label class="pf-label">{{ $label }}
+                        <select class="pf-input" name="{{ $field }}">
+                            <option value="">All {{ strtolower(Str::plural($label)) }}</option>
+                            @foreach ($fhprOptions[$field] as $value)
+                                <option value="{{ $value }}" @selected(($fhprFilters[$field] ?? '') === $value)>{{ $value }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @endforeach
+                <label class="pf-label">Mating date from <input class="pf-input" type="date" name="mating_from" value="{{ $fhprFilters['mating_from'] ?? '' }}"></label>
+                <label class="pf-label">Mating date to <input class="pf-input" type="date" name="mating_to" value="{{ $fhprFilters['mating_to'] ?? '' }}"></label>
                 @foreach (['mating_type' => 'Mating Type', 'mating_year' => 'Year', 'pregnancy_status' => 'PD Result'] as $filter => $label)
                     <div>
                         <label for="fhpr-{{ $filter }}-filter" class="filter-label">{{ $label }}</label>
@@ -452,6 +501,7 @@
                         280+ days, calf drop not reported
                     </label>
                 </div>
+                <noscript><button type="submit" class="dash-button">Apply Filters</button></noscript>
             @endif
             @if($module !== 'fhpr' && $module !== 'milk' && ($searchValue !== '' || ($module === 'health' && array_filter($healthFilters)) || ($module === 'bcs' && array_filter($bcsFilters, fn ($value) => $value !== null)) || ($isProduct && array_filter($productFilters)) || (in_array($module, ['mtd', 'exits'], true) && array_filter($filters))))
                 <div class="flex items-end gap-2 xl:col-span-2">
@@ -461,11 +511,11 @@
         </form>
 
         {{-- TABLE --}}
-        <div class="overflow-x-auto {{ $module === 'fhpr' ? 'fhpr-table-scroll' : '' }}" @if($module === 'fhpr') tabindex="0" role="region" aria-label="Breeding Summary table with frozen animal details" @endif>
-            <table @unless($isPaginator) data-table-pagination @endunless class="w-full min-w-max text-left text-sm {{ $module === 'fhpr' ? 'fhpr-data-table' : '' }}">
+        <div class="overflow-x-auto {{ $module === 'fhpr' ? 'pf-table-scroll fhpr-table-scroll' : '' }}" @if($module === 'fhpr') tabindex="0" role="region" aria-label="Breeding Summary table with frozen animal details" @endif>
+            <table @unless($isPaginator) data-table-pagination @endunless @if($module === 'fhpr') data-mobile-table-disabled @endif class="w-full min-w-max text-left text-sm {{ $module === 'fhpr' ? 'pf-table fhpr-data-table' : '' }}">
                 <thead class="bg-slate-100 text-xs uppercase text-slate-600">
                     <tr>
-                        <th class="th whitespace-nowrap">No.</th>
+                        <th scope="col" class="{{ $module === 'fhpr' ? 'pf-table-heading' : 'th whitespace-nowrap' }}">No.</th>
                         @foreach($columns as $column)
                             @php
                                 $columnKey = is_array($column)
@@ -533,7 +583,17 @@
                                     default => ucwords(str_replace(['_', '-'], ' ', $columnLabel)),
                                 };
                             @endphp
-                            <th class="th whitespace-nowrap">{{ $columnLabel }}</th>
+                            @if ($module === 'fhpr')
+                                @php
+                                    $sortUrl = url()->current().'?'.http_build_query(request()->except(['page', 'sort', 'direction']) + [
+                                        'sort' => $columnKey,
+                                        'direction' => $fhprSort === $columnKey && $fhprDirection === 'asc' ? 'desc' : 'asc',
+                                    ]);
+                                @endphp
+                                <x-private-farmer-sort :field="$columnKey" :sort="$fhprSort" :direction="$fhprDirection" :href="$sortUrl.'#fhpr-records'">{{ $columnLabel }}</x-private-farmer-sort>
+                            @else
+                                <th class="th whitespace-nowrap">{{ $columnLabel }}</th>
+                            @endif
                         @endforeach
                     </tr>
                 </thead>
@@ -570,7 +630,7 @@
                                                 {{ filled($value) ? $value : '—' }}
                                             </button>
                                             <template x-teleport="body">
-                                                <dialog x-ref="dialog" aria-labelledby="fhpr-calves-title-{{ $row->id }}" class="m-auto max-h-[75vh] w-[calc(100%_-_2rem)] max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50">
+                                                <dialog x-ref="dialog" aria-labelledby="fhpr-calves-title-{{ $row->id }}" class="breeding-pane pf-dialog m-auto w-[calc(100%_-_2rem)] max-w-3xl p-0">
                                                     <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-3 py-2.5">
                                                         <div class="min-w-0">
                                                             <h2 id="fhpr-calves-title-{{ $row->id }}" class="text-base font-bold">Calf details</h2>
@@ -633,8 +693,11 @@
                                                 </dialog>
                                             </template>
                                         </div>
+                                    @elseif($module === 'fhpr' && $columnKey === 'pregnancy_status')
+                                        <span @class(['breeding-badge', 'is-good' => $value === 'Positive', 'is-bad' => $value === 'Negative',
+                                            'is-pending' => in_array($value, ['Pending', 'Inconclusive'], true)])>{{ $value ?: '—' }}</span>
                                     @elseif($module === 'fhpr' && $columnKey === 'status_updated')
-                                        <span x-data="{id:@js($row->id), classification:@js($value)}" @fhpr-dry-off-updated.window="if(Number($event.detail.id)===Number(id))classification=$event.detail.classification" x-text="classification||'—'">{{ $value ?: '—' }}</span>
+                                        <span class="breeding-badge" x-data="{id:@js($row->id), classification:@js($value)}" @fhpr-dry-off-updated.window="if(Number($event.detail.id)===Number(id))classification=$event.detail.classification" x-text="classification||'—'">{{ $value ?: '—' }}</span>
                                     @elseif($module === 'fhpr' && $columnKey === 'dry_off_date')
                                         <div x-data="fhprDryOffEditor(@js(route('fhpr.dry-off.update', $row->id)), @js($row->_dry_off_date), @js($value), @js($row->id))">
                                             <div x-show="!editing">
@@ -755,7 +818,8 @@
         @endif
     </section>
 
-        <dialog id="{{ $module }}-csv-import" aria-labelledby="{{ $module }}-import-title" class="m-auto w-11/12 max-w-lg rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60">
+        <dialog id="{{ $module }}-csv-import" aria-labelledby="{{ $module }}-import-title"
+                @class(['m-auto w-11/12 max-w-lg bg-white p-0', 'pf-dialog breeding-pane' => $module === 'fhpr', 'rounded-2xl shadow-2xl backdrop:bg-slate-950/60' => $module !== 'fhpr'])>
             <form method="post" action="{{ route('modules.import', $module) }}" enctype="multipart/form-data">
                 @csrf
                 <div class="space-y-4 p-5">
@@ -1200,17 +1264,21 @@ function fhprDryOffEditor(url, date, displayDate, recordId) {
 .th{padding:1rem}.td{padding:1rem;vertical-align:top}
 .fhpr-table-scroll{overflow-x:auto;isolation:isolate;--fhpr-no:56px;--fhpr-cooperative:220px;--fhpr-farmer:200px;--fhpr-animal:170px}
 .fhpr-data-table{border-collapse:separate;border-spacing:0}
-.fhpr-data-table thead th{position:sticky;top:0;z-index:20;background:#103c60}
+.fhpr-data-table thead th{position:sticky;top:0;z-index:20}
 .fhpr-data-table tr>:nth-child(-n+4){position:sticky;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
 .fhpr-data-table tr>:nth-child(1){left:0;width:var(--fhpr-no);min-width:var(--fhpr-no);max-width:var(--fhpr-no)}
 .fhpr-data-table tr>:nth-child(2){left:var(--fhpr-no);width:var(--fhpr-cooperative);min-width:var(--fhpr-cooperative);max-width:var(--fhpr-cooperative)}
 .fhpr-data-table tr>:nth-child(3){left:calc(var(--fhpr-no) + var(--fhpr-cooperative));width:var(--fhpr-farmer);min-width:var(--fhpr-farmer);max-width:var(--fhpr-farmer)}
 .fhpr-data-table tr>:nth-child(4){left:calc(var(--fhpr-no) + var(--fhpr-cooperative) + var(--fhpr-farmer));width:var(--fhpr-animal);min-width:var(--fhpr-animal);max-width:var(--fhpr-animal);box-shadow:3px 0 5px -2px #94a3b8}
 .fhpr-data-table tbody tr>td:nth-child(-n+4){z-index:10;background:#fff}
-.fhpr-data-table tbody tr:hover>td:nth-child(-n+4){background:#eff6ff}
-.fhpr-data-table thead th:nth-child(-n+4){z-index:30;background:#103c60}
+.fhpr-data-table tbody tr:hover>td:nth-child(-n+4){background:var(--dash-surface)}
+.fhpr-data-table thead th:nth-child(-n+4){z-index:30}
 .fhpr-data-table tbody td[colspan]{position:static;width:auto;max-width:none;box-shadow:none}
-@media(max-width:640px){.fhpr-table-scroll{--fhpr-no:40px;--fhpr-cooperative:80px;--fhpr-farmer:80px;--fhpr-animal:96px}.fhpr-data-table tr>:nth-child(-n+4){padding:.75rem .375rem;font-size:.7rem}}
+@media(max-width:860px){
+    .fhpr-data-table tr>:nth-child(-n+3){left:auto}
+    .fhpr-data-table tbody tr>td:nth-child(-n+3){position:static}
+    .fhpr-data-table tr>:nth-child(4){left:0;width:8rem;min-width:8rem;max-width:8rem}
+}
 .pcc-stat-card{position:relative;overflow:hidden;border:1px solid #dce6ed;border-top:4px solid #0b5e8b;border-radius:1rem;box-shadow:0 5px 18px rgba(15,45,67,.06);transition:transform .16s ease,box-shadow .16s ease}
 .pcc-stat-card:hover{transform:translateY(-3px);box-shadow:0 14px 28px rgba(7,62,99,.13)}
 .pcc-stat-card:nth-child(2){border-top-color:#e87523}.pcc-stat-card:nth-child(3){border-top-color:#25835b}.pcc-stat-card:nth-child(4){border-top-color:#0786a5}

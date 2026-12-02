@@ -3,101 +3,66 @@
 
 @section('title', 'CBED Carabao Inventory')
 @section('page-heading', 'Carabao Inventory')
+@section('workspaceBodyClass', 'dashboard-workspace')
 
 @section('content')
-<div x-data="carabaoInventoryPage()" x-cloak class="inventory-page mating-dashboard min-w-0 bg-slate-50 text-slate-800">
+<div x-data="carabaoInventoryPage()" x-cloak class="inventory-page livestock-dashboard private-farmer-workspace min-w-0">
 
-    {{-- PAGE HEADER --}}
-    <x-admin-page-header page="inventory" title="CBED Carabao Inventory" description="Encode animal records, review ownership, and track births and breeding status." section="Animal Management" breadcrumb="Inventory">
-        <button type="button" @click="exportXLSX()" class="action-secondary">
-            <i class="fa-solid fa-file-export"></i> Export
-        </button>
-        <label class="action-secondary cursor-pointer">
-            <i class="fa-solid fa-file-import" aria-hidden="true"></i> Import
-            <input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden" @change="importExcel($event)">
-        </label>
-        @if(auth()->user()->isAdmin())<button type="button" @click="downloadTemplate()" class="action-secondary">
-            <i class="fa-solid fa-download"></i> Downloadable template
-        </button>@endif
-        @if(auth()->user()->isAdmin())<button type="button" @click="openBulk()" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold">
-            <i class="fa-solid fa-layer-group"></i> Bulk Add
-        </button>@endif
-        @if(auth()->user()->isAdmin())<button type="button" @click="openAdd()" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold">
-            <i class="fa-solid fa-plus"></i> Add Carabao
-        </button>@endif
-    </x-admin-page-header>
+    <header class="dash-header">
+        <div>
+            <p class="dash-breadcrumb">Animal Management <span aria-hidden="true">/</span> Inventory</p>
+            <h1>CBED Carabao Inventory</h1>
+        </div>
+        <div class="pf-actions">
+            <button type="button" @click="exportXLSX()" class="dash-button"><i class="fa-solid fa-download" aria-hidden="true"></i> Export</button>
+            <button type="button" class="dash-button" @click="$refs.inventoryImport.click()"><i class="fa-solid fa-upload" aria-hidden="true"></i> Import</button>
+            <input type="file" x-ref="inventoryImport" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden" @change="importExcel($event)">
+            @if(auth()->user()->isAdmin())
+                <button type="button" @click="downloadTemplate()" class="dash-button">Download Template</button>
+                <button type="button" @click="openBulk()" class="dash-button" aria-haspopup="dialog" aria-controls="inventory-bulk-dialog">Bulk Add</button>
+            @endif
+        </div>
+    </header>
 
-    {{-- SUMMARY CARDS --}}
-    <div class="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <div class="pcc-stat-card rounded-xl bg-white p-5">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-sm text-slate-500">Total Animals</p>
-                    <p class="mt-2 text-3xl font-bold" x-text="summaryCounts.total"></p>
-                    <p class="mt-1 text-xs text-slate-500">Live animals in the inventory</p>
+    <section class="dash-kpis inventory-kpis" aria-label="Inventory summary">
+        @foreach ([
+            'total' => ['Total Animals', 'Live animals in the inventory', 'fa-cow'],
+            'out' => ['Out Animals', '', 'fa-arrow-right-from-bracket'],
+            'breedable' => ['Breedable', 'Heifer, Cow Dry, or Cow Lactating at 25–45 days', 'fa-dna'],
+            'pregnant' => ['Pregnant', 'Heifer, Cow Lactating, and Cow Dry pregnant', 'fa-heart'],
+            'lactating' => ['Lactating', 'Cow Lactating, including pregnant lactating cows', 'fa-droplet'],
+        ] as $key => [$label, $description, $icon])
+            <article class="dash-card dash-kpi">
+                <div class="flex items-center justify-between gap-2">
+                    <h2>{{ $label }}</h2><i class="fa-solid {{ $icon }}" aria-hidden="true"></i>
                 </div>
-                <div class="pcc-stat-icon flex h-12 w-12 items-center justify-center rounded-xl"><i class="fa-solid fa-cow text-xl"></i></div>
-            </div>
-        </div>
-        <div class="pcc-stat-card rounded-xl bg-white p-5">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-sm text-slate-500">Out Animals</p>
-                    <p class="mt-2 text-3xl font-bold" x-text="summaryCounts.out"></p>
-                    <div class="mt-2 space-y-1 text-xs text-slate-500">
-                        <p>Dead: <b class="text-slate-700" x-text="summaryCounts.dead"></b></p>
-                        <p>Culled: <b class="text-slate-700" x-text="summaryCounts.culled"></b></p>
-                        <p>Transfer: <b class="text-slate-700" x-text="summaryCounts.transfer"></b></p>
-                    </div>
-                </div>
-                <div class="pcc-stat-icon flex h-12 w-12 items-center justify-center rounded-xl"><i class="fa-solid fa-arrow-right-from-bracket text-xl"></i></div>
-            </div>
-        </div>
-        <div class="pcc-stat-card rounded-xl bg-white p-5">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-sm text-slate-500">Breedable</p>
-                    <p class="mt-2 text-3xl font-bold" x-text="summaryCounts.breedable"></p>
-                    <p class="mt-1 text-xs text-slate-500">Heifer, Cow Dry, or Cow Lactating at 25–45 days</p>
-                </div>
-                <div class="pcc-stat-icon flex h-12 w-12 items-center justify-center rounded-xl"><i class="fa-solid fa-dna text-xl"></i></div>
-            </div>
-        </div>
-        <div class="pcc-stat-card rounded-xl bg-white p-5">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-sm text-slate-500">Pregnant</p>
-                    <p class="mt-2 text-3xl font-bold" x-text="summaryCounts.pregnant"></p>
-                    <p class="mt-1 text-xs text-slate-500">Heifer, Cow Lactating, and Cow Dry pregnant</p>
-                </div>
-                <div class="pcc-stat-icon flex h-12 w-12 items-center justify-center rounded-xl"><i class="fa-solid fa-heart text-xl"></i></div>
-            </div>
-        </div>
-        <div class="pcc-stat-card rounded-xl bg-white p-5">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-sm text-slate-500">Lactating</p>
-                    <p class="mt-2 text-3xl font-bold" x-text="summaryCounts.lactating"></p>
-                    <p class="mt-1 text-xs text-slate-500">Cow Lactating, including pregnant lactating cows</p>
-                </div>
-                <div class="pcc-stat-icon flex h-12 w-12 items-center justify-center rounded-xl"><i class="fa-solid fa-droplet text-xl"></i></div>
-            </div>
-        </div>
-    </div>
+                <p class="dash-kpi-value" x-text="apiConnected ? formatCount(summaryCounts.{{ $key }}) : '—'"></p>
+                @if ($key === 'out')
+                    <p class="dash-muted">Dead <strong x-text="formatCount(summaryCounts.dead)"></strong> · Culled <strong x-text="formatCount(summaryCounts.culled)"></strong> · Transfer <strong x-text="formatCount(summaryCounts.transfer)"></strong></p>
+                @else
+                    <p class="dash-muted">{{ $description }}</p>
+                @endif
+            </article>
+        @endforeach
+    </section>
 
-    <section class="inventory-panel mb-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div class="mb-4">
-            <h2 class="text-lg font-bold text-[#12345a]">Breedability, Pregnancy & Lactation</h2>
-            <p class="mt-1 text-sm text-slate-500">Counts use currently live animals and their FHPR classification.</p>
+    <section class="dash-card dash-panel inventory-panel">
+        <div class="dash-panel-heading">
+            <div><h2>Breedability, Pregnancy & Lactation</h2>
+            <p class="dash-muted">Counts use currently live animals and their FHPR classification.</p></div>
         </div>
         <div class="mt-5 border-t border-slate-100 pt-4">
             <h3 class="mb-3 text-sm font-bold text-slate-800">Breedable, Pregnant & Lactating by Province</h3>
             <div class="overflow-x-auto rounded-lg border border-slate-200">
-                <table class="inventory-province-summary min-w-full text-sm">
-                    <thead class="text-left text-xs uppercase"><tr><th class="px-4 py-3">Province</th><th class="px-4 py-3">Live Animals</th><th class="px-4 py-3">Breedable</th><th class="px-4 py-3">Pregnant</th><th class="px-4 py-3">Lactating</th><th class="px-4 py-3">Action</th></tr></thead>
+                <table data-mobile-table-disabled class="pf-table min-w-full text-sm">
+                    <thead class="text-left"><tr>
+                        @foreach (['Province', 'Live Animals', 'Breedable', 'Pregnant', 'Lactating', 'Action'] as $column)
+                            <th scope="col" class="pf-table-heading">{{ $column }}</th>
+                        @endforeach
+                    </tr></thead>
                     <tbody class="divide-y divide-slate-100">
                         <template x-for="item in provincialSummary" :key="item.province">
-                            <tr class="hover:bg-slate-50"><td class="px-4 py-3 font-medium" x-text="item.province"></td><td class="px-4 py-3" x-text="item.live"></td><td class="px-4 py-3" x-text="item.breedable"></td><td class="px-4 py-3" x-text="item.pregnant"></td><td class="px-4 py-3" x-text="item.lactating"></td><td class="px-4 py-3"><button type="button" @click="provinceFilter=item.province==='Unknown Province'?'all':item.province;page=1;document.querySelector('#inventory-table')?.scrollIntoView({behavior:'smooth'})" class="font-semibold text-blue-700 hover:underline">View animals</button></td></tr>
+                            <tr class="hover:bg-slate-50"><td class="px-4 py-3 font-medium" x-text="item.province"></td><td class="px-4 py-3" x-text="item.live"></td><td class="px-4 py-3" x-text="item.breedable"></td><td class="px-4 py-3" x-text="item.pregnant"></td><td class="px-4 py-3" x-text="item.lactating"></td><td class="px-4 py-3"><button type="button" @click="provinceFilter=item.province==='Unknown Province'?'all':item.province;locationChanged('provinceFilter');document.querySelector('#inventory-table')?.scrollIntoView({behavior:'smooth'})" class="pf-profile-link font-semibold">View animals</button></td></tr>
                         </template>
                         <tr x-show="provincialSummary.length===0"><td colspan="6" class="px-4 py-6 text-center text-slate-500">No live animals to summarize.</td></tr>
                     </tbody>
@@ -109,134 +74,125 @@
             <p class="mt-1 text-xs text-slate-500">Age classifications use the recorded birthday. Blank classifications also use sex, calf records, pregnancy checks, FHPR days in milk, and milk production records.</p>
             <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
                 <template x-for="item in ageSexSummary" :key="item.key">
-                    <div class="rounded-lg border border-slate-200 bg-slate-50 p-3"><p class="text-xs text-slate-500" x-text="item.label"></p><p class="mt-1 text-2xl font-bold text-slate-800" x-text="item.count"></p></div>
+                    <div class="dash-card p-3"><p class="dash-muted" x-text="item.label"></p><p class="inventory-count" x-text="formatCount(item.count)"></p></div>
                 </template>
             </div>
         </div>
     </section>
 
-    <section class="inventory-panel mb-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div class="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div><h2 class="text-lg font-bold text-slate-900">Calves Born by Year</h2><p class="mt-1 text-sm text-slate-500">Counts include animals with a Dam ID and birth date. Select a year to filter the inventory, or compare annual birth counts below.</p></div>
-            <div class="flex items-center gap-3"><label for="birth-year-filter" class="text-sm font-medium text-slate-600">Filter year</label><select id="birth-year-filter" x-model="birthYearFilter" @change="page=1" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="all">All years</option><template x-for="year in birthYears" :key="year"><option :value="String(year)" x-text="year"></option></template></select></div>
+    <section class="dash-card dash-panel inventory-panel">
+        <div class="dash-panel-heading">
+            <div><h2>Calves Born by Year</h2><p class="dash-muted">Counts include animals with a Dam ID and birth date.</p></div>
+            <label class="pf-label">Filter year<select x-model="birthYearFilter" @change="page=1" class="pf-input"><option value="all">All years</option><template x-for="year in birthYears" :key="year"><option :value="String(year)" x-text="year"></option></template></select></label>
         </div>
         <p class="mb-3 text-sm text-slate-700">Unique animals born <strong x-text="birthYearFilter==='all'?'in all years':'in '+birthYearFilter"></strong>: <strong class="text-lg" x-text="selectedBirthCount"></strong></p>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
             <template x-for="item in birthYearSummary" :key="item.year">
-                <button type="button" @click="birthYearFilter=String(item.year);page=1" class="rounded-lg border p-3 text-left hover:border-blue-400 hover:bg-blue-50" :class="birthYearFilter===String(item.year)?'border-blue-500 bg-blue-50':''"><span class="block text-xs text-slate-500" x-text="item.year"></span><span class="mt-1 block text-2xl font-bold text-slate-800" x-text="item.count"></span></button>
+                <button type="button" @click="birthYearFilter=String(item.year);page=1" class="dash-card inventory-year-button p-3 text-left" :aria-pressed="birthYearFilter===String(item.year)">
+                    <span class="block dash-muted" x-text="item.year"></span><span class="block inventory-count" x-text="formatCount(item.count)"></span>
+                </button>
             </template>
             <p x-show="birthYearSummary.length===0" class="col-span-full py-4 text-sm text-slate-500">No birth dates are available.</p>
         </div>
     </section>
 
-    {{-- Inventory table --}}
-    {{-- RECORDS TABLE --}}
-    <section id="inventory-table" class="pcc-records-panel inventory-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between">
+    <section id="inventory-table" class="dash-card inventory-directory" aria-labelledby="inventory-records-heading">
+        <div class="dash-panel-heading pf-section-heading">
             <div>
-                <h2 class="text-lg font-bold text-[#12345a]">Carabao Records</h2>
-                <p class="mt-1 text-sm text-slate-500">Search and manage animal inventory records.</p>
+                <h2 id="inventory-records-heading">Carabao Records</h2>
+                <p class="dash-muted" role="status" x-text="loadingRecords ? 'Loading inventory…' : recordsError ? 'Inventory unavailable' : formatCount(filteredRecords.length) + ' matching records'"></p>
             </div>
-            <div class="flex flex-wrap gap-2">
-                <span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold">
-                    <span x-text="filteredRecords.length"></span> records
-                </span>
-                <button type="button" @click="exportXLSX(filteredRecords,'cbed_carabao_inventory_filtered.xlsx')" class="action-secondary">
-                    <i class="fa-solid fa-file-excel"></i> Export Filtered
+            <div class="pf-actions">
+                <button type="button" @click="exportXLSX(filteredRecords,'cbed_carabao_inventory_filtered.xlsx')" class="dash-button" :disabled="!filteredRecords.length">
+                    <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Export Filtered
                 </button>
-                <x-reset-filters x-on:click="clearFilters()" />
+                @if(auth()->user()->isAdmin())
+                    <button type="button" @click="openAdd()" class="dash-button pf-primary" aria-haspopup="dialog" aria-controls="inventory-entry-dialog">
+                        <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Carabao
+                    </button>
+                @endif
             </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 border-b bg-slate-50 p-5 sm:grid-cols-2 xl:grid-cols-7">
-            <div class="xl:col-span-2">
-                <label class="filter-label">Search</label>
-                <input x-model="search" @input="page=1" class="filter-input" placeholder="Cooperative, farmer, Bolus ID...">
-            </div>
-            <div>
-                <label class="filter-label">Nature of Exit</label>
-                <select x-model="exitFilter" @change="page=1" class="filter-input">
-                    <option value="all">All Nature of Exit</option>
-                    <option value="none">Currently in CBED</option>
-                    <option value="Transferred">Transferred</option>
-                    <option value="Dead">Dead</option>
-                    <option value="Culled">Culled</option>
+        <div class="pf-toolbar inventory-toolbar">
+            <label class="pf-label inventory-search">Search animals
+                <input type="search" x-model="search" @input="page=1" class="pf-input" placeholder="Animal ID, ear tag, bolus, farmer or cooperative">
+            </label>
+            <label class="pf-label">Cooperative
+                <select x-model="cooperativeFilter" @change="page=1" class="pf-input">
+                    <option value="all">All cooperatives</option>
+                    <template x-for="coop in inventoryCooperatives" :key="coop.key"><option :value="coop.key" x-text="coop.label"></option></template>
                 </select>
-            </div>
-            <div>
-                <label class="filter-label">Sex</label>
-                <select x-model="sexFilter" @change="page=1" class="filter-input">
-                    <option value="all">All Sex</option>
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
+            </label>
+            @foreach ([
+                'provinceFilter' => ['Province', 'provinces', 'All provinces'],
+                'municipalityFilter' => ['Municipality', "locationValues('municipality')", 'All municipalities'],
+                'barangayFilter' => ['Barangay', "locationValues('barangay')", 'All barangays'],
+                'breedFilter' => ['Breed', "filterValues('breed')", 'All breeds'],
+                'statusFilter' => ['Animal status', 'statusOptions', 'All statuses'],
+                'birthYearFilter' => ['Birth year', 'birthYears', 'All birth years'],
+            ] as $model => [$label, $options, $placeholder])
+                <label class="pf-label">{{ $label }}
+                    <select x-model="{{ $model }}" @change="locationChanged('{{ $model }}')" class="pf-input">
+                        <option value="all">{{ $placeholder }}</option>
+                        <template x-for="option in {{ $options }}" :key="option"><option :value="String(option)" x-text="option"></option></template>
+                    </select>
+                </label>
+            @endforeach
+            <label class="pf-label">Sex
+                <select x-model="sexFilter" @change="page=1" class="pf-input">
+                    <option value="all">All sexes</option><option value="Female">Female</option><option value="Male">Male</option>
+                    <option value="other">Other or unspecified</option>
                 </select>
-            </div>
-            <div>
-                <label for="inventory-classification-filter" class="filter-label">Classification</label>
-                <select id="inventory-classification-filter" x-model="classificationFilter" @change="page=1" class="filter-input">
-                    <option value="all">All Classifications</option>
-                    <template x-for="classification in classifications" :key="classification.key">
-                        <option :value="classification.key" x-text="classification.label"></option>
-                    </template>
+            </label>
+            <label class="pf-label">Classification
+                <select x-model="classificationFilter" @change="page=1" class="pf-input">
+                    <option value="all">All classifications</option><option value="">Unclassified</option>
+                    <template x-for="classification in classifications" :key="classification.key"><option :value="classification.key" x-text="classification.label"></option></template>
                 </select>
-            </div>
-            <div>
-                <label class="filter-label">Province</label>
-                <select x-model="provinceFilter" @change="page=1" class="filter-input">
-                    <option value="all">All Provinces</option>
-                    <template x-for="province in provinces" :key="province">
-                        <option :value="province" x-text="province"></option>
-                    </template>
+            </label>
+            <label class="pf-label">Nature of exit
+                <select x-model="exitFilter" @change="page=1" class="pf-input">
+                    <option value="all">All exits</option><option value="none">Currently in CBED</option>
+                    <template x-for="option in filterValues('nature_of_exit')" :key="option"><option :value="option" x-text="option"></option></template>
                 </select>
-            </div>
-            <div>
-                <label class="filter-label">Birth Year</label>
-                <select x-model="birthYearFilter" @change="page=1" class="filter-input">
-                    <option value="all">All Birth Years</option>
-                    <template x-for="year in birthYears" :key="year"><option :value="String(year)" x-text="year"></option></template>
-                </select>
-            </div>
+            </label>
+            <button type="button" @click="clearFilters()" class="dash-button pf-clear">Clear Filters</button>
         </div>
 
-        <div class="inventory-table-scroll overflow-x-auto">
-            <table class="inventory-data-table min-w-[2800px] w-full divide-y divide-slate-200 text-sm">
-                <thead class="bg-slate-100 text-left text-xs uppercase tracking-wide text-slate-600">
+        <div class="pf-table-scroll" tabindex="0" role="region" aria-label="Carabao inventory table" :aria-busy="loadingRecords">
+            <table data-mobile-table-disabled class="pf-table inventory-data-table min-w-[174rem] w-full text-left text-sm">
+                <thead>
                     <tr>
-                        <th class="inventory-sticky-2 whitespace-nowrap px-4 py-3">Farmer</th>
-                        <th class="inventory-sticky-3 whitespace-nowrap px-4 py-3">Bolus ID</th>
-                        <th class="inventory-sticky-4 whitespace-nowrap px-4 py-3">Registry Number</th>
-                        <th class="inventory-sticky-5 whitespace-nowrap px-4 py-3">Tag No.</th>
-                        <th class="inventory-sticky-6 whitespace-nowrap px-4 py-3">Sex</th>
-                        <th class="whitespace-nowrap px-4 py-3">Birthday</th>
-                        <th class="whitespace-nowrap px-4 py-3">Age</th>
-                        <th class="whitespace-nowrap px-4 py-3">Breed</th>
-                        <th class="whitespace-nowrap px-4 py-3">Classification</th>
-                        <th class="whitespace-nowrap px-4 py-3">Sire ID</th>
-                        <th class="whitespace-nowrap px-4 py-3">Sire Name</th>
-                        <th class="whitespace-nowrap px-4 py-3">Dam ID</th>
-                        <th class="whitespace-nowrap px-4 py-3">Dam Name</th>
-                        <th class="whitespace-nowrap px-4 py-3">Birthday Place</th>
-                        <th class="whitespace-nowrap px-4 py-3">Breeder</th>
-                        <th class="whitespace-nowrap px-4 py-3">Association / Coop / Institution</th>
-                        <th class="whitespace-nowrap px-4 py-3">Barangay</th>
-                        <th class="whitespace-nowrap px-4 py-3">Municipality</th>
-                        <th class="whitespace-nowrap px-4 py-3">Province</th>
-                        <th class="whitespace-nowrap px-4 py-3">District</th>
-                        <th class="whitespace-nowrap px-4 py-3">Region</th>
-                        <th class="whitespace-nowrap px-4 py-3">Date of Acquisition</th>
-                        <th class="whitespace-nowrap px-4 py-3">Acquisition Cost</th>
-                        <th class="whitespace-nowrap px-4 py-3">Status</th>
-                        <th class="whitespace-nowrap px-4 py-3 text-right">Actions</th>
+                        @foreach ([
+                            'farmer' => 'Farmer', 'animal_id' => 'Animal ID', 'bolus_id' => 'Bolus ID',
+                            'registry_number' => 'Registry Number', 'tag_number' => 'Tag No.', 'sex' => 'Sex',
+                            'birthday' => 'Birthday', 'age' => 'Age', 'breed' => 'Breed', 'classification' => 'Classification',
+                            'sire_id' => 'Sire ID', 'sire_name' => 'Sire Name', 'dam_id' => 'Dam ID', 'dam_name' => 'Dam Name',
+                            'birth_place' => 'Birthday Place', 'breeder' => 'Breeder', 'cooperative' => 'Association / Coop / Institution',
+                            'barangay' => 'Barangay', 'municipality' => 'Municipality', 'province' => 'Province', 'district' => 'District',
+                            'region' => 'Region', 'acquisition_date' => 'Date of Acquisition', 'acquisition_cost' => 'Acquisition Cost', 'status' => 'Status',
+                        ] as $field => $label)
+                            <th scope="col" @class(['pf-table-heading', 'pf-pinned' => $field === 'farmer'])
+                                :aria-sort="sortKey === '{{ $field }}' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null">
+                                <button type="button" class="pf-sort" @click="sortBy('{{ $field }}')">
+                                    {{ $label }} <i class="fa-solid" aria-hidden="true"
+                                    :class="sortKey === '{{ $field }}' ? (sortDirection === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down') : 'fa-sort'"></i>
+                                </button>
+                            </th>
+                        @endforeach
+                        <th scope="col" class="pf-table-heading">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     <template x-for="animal in paginatedRecords" :key="animal.id">
                         <tr class="hover:bg-slate-50">
-                            <td class="inventory-sticky-2 px-4 py-3 font-medium text-slate-700" x-text="farmerNameForAnimal(animal) || '—'"></td>
-                            <td class="inventory-sticky-3 px-4 py-3 font-mono text-xs font-semibold text-blue-800" x-text="animal.bolus_id || '—'"></td>
-                            <td class="inventory-sticky-4 px-4 py-3" x-text="animal.registry_number || '—'"></td>
-                            <td class="inventory-sticky-5 px-4 py-3" x-text="animal.tag_no || '—'"></td>
-                            <td class="inventory-sticky-6 px-4 py-3" x-text="animal.sex || '—'"></td>
+                            <th scope="row" class="pf-pinned px-4 py-3 font-semibold" x-text="farmerNameForAnimal(animal) || '—'"></th>
+                            <td class="whitespace-nowrap px-4 py-3 font-semibold" x-text="animal.animal_id || '—'"></td>
+                            <td class="whitespace-nowrap px-4 py-3 font-mono text-xs" x-text="animal.bolus_id || '—'"></td>
+                            <td class="whitespace-nowrap px-4 py-3" x-text="animal.registry_number || '—'"></td>
+                            <td class="whitespace-nowrap px-4 py-3" x-text="animal.tag_number || animal.tag_no || '—'"></td>
+                            <td class="whitespace-nowrap px-4 py-3" x-text="animal.sex || '—'"></td>
                             <td class="whitespace-nowrap px-4 py-3" x-text="formatBirthday(animal)"></td>
                             <td class="whitespace-nowrap px-4 py-3" x-text="ageText(animal)"></td>
                             <td class="px-4 py-3" x-text="animal.breed || '—'"></td>
@@ -247,7 +203,7 @@
                             <td class="px-4 py-3" x-text="animal.dam_name || '—'"></td>
                             <td class="px-4 py-3" x-text="animal.birth_place || animal.birthday_place || '—'"></td>
                             <td class="px-4 py-3" x-text="animal.breeder || '—'"></td>
-                            <td class="px-4 py-3" x-text="animal.association_coop_institution || '—'"></td>
+                            <td class="px-4 py-3" x-text="animal.association_coop_institution || cooperativeNameForAnimal(animal) || '—'"></td>
                             <td class="px-4 py-3" x-text="animal.barangay || animal.brgy || '—'"></td>
                             <td class="px-4 py-3" x-text="animal.municipality || '—'"></td>
                             <td class="px-4 py-3" x-text="animal.province || '—'"></td>
@@ -261,33 +217,50 @@
                                     x-text="statusLabel(animal)"></span>
                             </td>
                             <td class="px-4 py-3">
-                                <div class="flex justify-end gap-1">
-                                    <button type="button" @click="viewAnimal(animal)" title="View" class="cbed-record-action cbed-record-action--view" aria-label="View"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
-                                    @if(auth()->user()->isAdmin())<button type="button" @click="editAnimal(animal)" title="Edit" class="cbed-record-action cbed-record-action--edit" aria-label="Edit"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>@endif
-                                    @if(auth()->user()->isAdmin())<button type="button" @click="deleteAnimal(animal)" title="Delete" class="cbed-record-action cbed-record-action--delete" aria-label="Delete"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>@endif
+                                <div class="farmer-row-actions">
+                                    <label class="farmer-row-action-select">
+                                        <span class="sr-only" x-text="'Action for ' + (animal.animal_id || animal.registry_number || animal.id)"></span>
+                                        <select class="dash-button" @change="const action = $event.target.value; $event.target.value = ''; runRowAction(action, animal)">
+                                            <option value="" disabled selected>Choose action</option>
+                                            <option value="view">View details</option>
+                                            @if(auth()->user()->isAdmin())
+                                                <option value="edit">Edit record</option>
+                                                <option value="delete">Delete record</option>
+                                            @endif
+                                        </select>
+                                        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                                    </label>
                                 </div>
                             </td>
                         </tr>
                     </template>
-                    <tr x-show="filteredRecords.length===0">
-                        <td colspan="25" class="px-4 py-14 text-center text-slate-500">No carabao records found. Import your Excel inventory or add records to begin.</td>
+                    <tr x-show="loadingRecords || recordsError">
+                        <td colspan="26" class="px-4 py-12 text-center">
+                            <p class="dash-muted" x-text="loadingRecords ? 'Loading carabao records…' : recordsError"></p>
+                            <button type="button" class="dash-button mt-2" x-show="recordsError && !loadingRecords" @click="init()">Retry</button>
+                        </td>
+                    </tr>
+                    <tr x-show="!loadingRecords && !recordsError && filteredRecords.length === 0">
+                        <td colspan="26" class="px-4 py-12 text-center">
+                            <p class="dash-muted" x-text="records.length ? 'No carabao records match your filters.' : 'No carabao records are available.'"></p>
+                        </td>
                     </tr>
                 </tbody>
             </table>
         </div>
 
         {{-- PAGINATION --}}
-        @include('partials.table-pagination', ['count' => 'filteredRecords.length', 'page' => 'page', 'size' => 'perPage', 'pages' => 'totalPages', 'unfilteredCount' => 'records.length'])
+        <div class="inventory-pagination">
+            @include('partials.table-pagination', ['count' => 'filteredRecords.length', 'page' => 'page', 'size' => 'perPage', 'pages' => 'totalPages', 'unfilteredCount' => 'records.length'])
+        </div>
     </section>
 
-    <footer class="py-5 text-center text-xs text-slate-400">CBED Data System · Carabao Inventory</footer>
-
     {{-- Add / Edit form --}}
-    <div x-cloak x-show="showForm" x-transition.opacity class="inventory-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6" @keydown.escape.window="showForm=false">
-        <div @click.outside="showForm=false" class="inventory-modal-panel max-h-[94vh] w-full max-w-6xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+    <div x-cloak x-show="showForm" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6" @keydown.escape.window="showForm=false" @click.self="showForm=false">
+        <div id="inventory-entry-dialog" class="dash-card inventory-modal-panel w-full max-w-6xl" role="dialog" aria-modal="true" aria-labelledby="inventory-entry-title">
             <div class="inventory-modal-header flex items-center justify-between border-b p-5">
                 <div>
-                    <h3 class="text-lg font-bold" x-text="formMode==='edit'?'Edit Carabao Record':'Add Carabao Record'"></h3>
+                    <h3 id="inventory-entry-title" class="text-lg font-extrabold" x-text="formMode==='edit'?'Edit Carabao Record':'Add Carabao Record'"></h3>
                     <p class="text-sm text-slate-500">Complete the available animal information.</p>
                 </div>
                 <button type="button" @click="showForm=false" aria-label="Close" class="cbed-close-button"><span aria-hidden="true">&times;</span></button>
@@ -458,24 +431,24 @@
                 </div>
 
                 <div class="mt-6 flex justify-end gap-2 border-t pt-4">
-                    <button type="button" @click="showForm=false" class="rounded-lg border px-4 py-2.5">Cancel</button>
-                    <button type="submit" :disabled="saving" class="cbed-save-button" x-text="saving?'Saving&hellip;':(formMode==='edit'?'Update Record':'Save Record')"></button>
+                    <button type="button" @click="showForm=false" class="dash-button">Cancel</button>
+                    <button type="submit" :disabled="saving" class="dash-button pf-primary" x-text="saving?'Saving&hellip;':(formMode==='edit'?'Update Record':'Save Record')"></button>
                 </div>
             </form>
         </div>
     </div>
 
     {{-- Bulk Add --}}
-    <div x-cloak x-show="showBulk" x-transition.opacity class="inventory-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6" @keydown.escape.window="showBulk=false">
-        <div @click.outside="showBulk=false" class="inventory-modal-panel max-h-[94vh] w-full max-w-6xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+    <div x-cloak x-show="showBulk" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6" @keydown.escape.window="showBulk=false" @click.self="showBulk=false">
+        <div id="inventory-bulk-dialog" class="dash-card inventory-modal-panel w-full max-w-6xl" role="dialog" aria-modal="true" aria-labelledby="inventory-bulk-title">
             <div class="inventory-modal-header flex items-center justify-between border-b p-5">
-                <div><h3 class="text-lg font-bold">Bulk Add Carabaos</h3><p class="text-sm text-slate-500">Enter multiple records below.</p></div>
+                <div><h3 id="inventory-bulk-title" class="text-lg font-extrabold">Bulk Add Carabaos</h3><p class="text-sm text-slate-500">Enter multiple records below.</p></div>
                 <button type="button" @click="showBulk=false" aria-label="Close" class="cbed-close-button"><span aria-hidden="true">&times;</span></button>
             </div>
             <div class="p-5">
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <span class="text-sm font-semibold"><span x-text="bulkRows.length"></span> animal(s)</span>
-                    @if(auth()->user()->isAdmin())<button type="button" @click="addBulkRow()" class="cbed-add-button rounded-lg border px-3 py-2 text-sm font-semibold"><i class="fa-solid fa-plus mr-1"></i> Add Row</button>@endif
+                    @if(auth()->user()->isAdmin())<button type="button" @click="addBulkRow()" class="dash-button"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Row</button>@endif
                 </div>
                 <div class="overflow-x-auto rounded-lg border">
                     <table data-table-pagination class="min-w-[1100px] w-full text-sm">
@@ -505,30 +478,32 @@
                     </table>
                 </div>
                 <div class="mt-5 flex justify-end gap-2 border-t pt-4">
-                    <button type="button" @click="showBulk=false" class="rounded-lg border px-4 py-2.5">Cancel</button>
-                    <button type="button" @click="saveBulk()" :disabled="saving" class="cbed-save-button" x-text="saving?'Saving&hellip;':'Save All Records'"></button>
+                    <button type="button" @click="showBulk=false" class="dash-button">Cancel</button>
+                    <button type="button" @click="saveBulk()" :disabled="saving" class="dash-button pf-primary" x-text="saving?'Saving&hellip;':'Save All Records'"></button>
                 </div>
             </div>
         </div>
     </div>
 
     {{-- View details --}}
-    <div x-cloak x-show="showView" x-transition.opacity class="inventory-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm" @keydown.escape.window="showView=false">
-        <div @click.outside="showView=false" class="inventory-modal-panel max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+    <div x-cloak x-show="showView" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" @keydown.escape.window="showView=false" @click.self="showView=false">
+        <div class="dash-card inventory-modal-panel w-full max-w-4xl" role="dialog" aria-modal="true" aria-labelledby="inventory-detail-title">
             <div class="inventory-modal-header flex items-center justify-between border-b p-5">
-                <h3 class="text-lg font-bold">Animal Record Details</h3>
+                <div><h3 id="inventory-detail-title" class="text-lg font-extrabold">Animal Record Details</h3>
+                <p class="dash-muted" x-text="selectedAnimal?.animal_id || selectedAnimal?.registry_number || ''"></p></div>
                 <button type="button" @click="showView=false" aria-label="Close" class="cbed-close-button"><span aria-hidden="true">&times;</span></button>
             </div>
-            <div class="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
+            <dl class="pf-details p-5">
                 <template x-for="field in fields" :key="field.key">
-                    <div class="inventory-detail-card rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <p class="text-xs text-slate-500" x-text="field.label"></p>
-                        <p class="mt-1 break-words text-sm font-semibold" x-text="detailValue(field, selectedAnimal)"></p>
+                    <div>
+                        <dt x-text="field.label"></dt>
+                        <dd x-text="detailValue(field, selectedAnimal)"></dd>
                     </div>
                 </template>
-                <div class="flex items-center justify-end sm:col-span-2 lg:col-span-3">
-                    @if(auth()->user()->isAdmin())<button type="button" @click="editAnimal(selectedAnimal)" class="rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white">Edit Record</button>@endif
-                </div>
+            </dl>
+            <div class="flex items-center justify-end gap-2 border-t p-4">
+                <button type="button" @click="showView=false" class="dash-button">Close</button>
+                @if(auth()->user()->isAdmin())<button type="button" @click="editAnimal(selectedAnimal)" class="dash-button pf-primary">Edit Record</button>@endif
             </div>
         </div>
     </div>
@@ -542,6 +517,7 @@
 <script>
 function carabaoInventoryPage() {
     const apiUrl = '/admin/carabao-inventory-api';
+    const inventoryOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
     const fields = [
         {key:'farmer_recipient',label:'Farmer / Recipient'},
@@ -599,14 +575,25 @@ function carabaoInventoryPage() {
         classificationSignalsLoaded: false,
         cooperatives: [],
         farmers: [],
+        cooperativesById: {},
+        farmersById: {},
         apiConnected: false,
+        loadingRecords: true,
+        recordsError: '',
         saving: false,
         search: '',
         exitFilter: 'all',
         sexFilter: 'all',
         classificationFilter: 'all',
         provinceFilter: 'all',
+        municipalityFilter: 'all',
+        barangayFilter: 'all',
+        cooperativeFilter: 'all',
+        breedFilter: 'all',
+        statusFilter: 'all',
         birthYearFilter: 'all',
+        sortKey: '',
+        sortDirection: 'asc',
         page: 1,
         perPage: 15,
         showForm: false,
@@ -634,22 +621,68 @@ function carabaoInventoryPage() {
         },
 
         get filteredRecords() {
-            const q=this.search.trim().toLowerCase();
-            return this.records.filter(a => {
-                const matchesSearch=!q || this.fields.some(f=>String(f.key==='birthday'?(a.birth_date||a.birthday):a[f.key]??'').toLowerCase().includes(q))
-                    || this.farmerNameForAnimal(a).toLowerCase().includes(q)
-                    || this.cooperativeNameForAnimal(a).toLowerCase().includes(q);
-                const matchesExit=this.exitFilter==='all'
-                    || (this.exitFilter==='none' && !a.nature_of_exit)
-                    || a.nature_of_exit===this.exitFilter;
-                const sex=String(a.sex??'').trim().toLowerCase();
-                const matchesSex=this.sexFilter==='all' || (this.sexFilter==='Female'?['f','female'].includes(sex):['m','male'].includes(sex));
-                const matchesClassification=this.classificationFilter==='all' || this.classificationKey(a)===this.classificationFilter;
-                const matchesProvince=this.provinceFilter==='all' || normalizeProvince(a.province)===this.provinceFilter;
-                const birthDate=a.birth_date||a.birthday||'';
-                const matchesBirthYear=this.birthYearFilter==='all'||(String(a.dam_id??'').trim()!==''&&String(birthDate).slice(0,4)===String(this.birthYearFilter));
-                return matchesSearch && matchesExit && matchesSex && matchesClassification && matchesProvince && matchesBirthYear;
+            const q = this.normalizeLookup(this.search);
+            const rows = this.records.filter(animal => {
+                const matches = (filter, value) => filter === 'all' || filter === value;
+                const exit = String(animal.nature_of_exit ?? '').trim();
+                const sex = this.normalizeLookup(animal.sex);
+                const sexGroup = ['f', 'female'].includes(sex) ? 'Female' : ['m', 'male'].includes(sex) ? 'Male' : 'other';
+                const birthDate = animal.birth_date || animal.birthday || '';
+                if (!matches(this.exitFilter, exit || 'none')
+                    || !matches(this.sexFilter, sexGroup)
+                    || !matches(this.classificationFilter, this.classificationKey(animal))
+                    || !matches(this.provinceFilter, normalizeProvince(animal.province))
+                    || !matches(this.municipalityFilter, this.locationValue(animal, 'municipality'))
+                    || !matches(this.barangayFilter, this.locationValue(animal, 'barangay'))
+                    || !matches(this.breedFilter, String(animal.breed ?? '').trim())
+                    || !matches(this.statusFilter, this.statusLabel(animal))
+                    || (this.cooperativeFilter !== 'all' && this.cooperativeFilter !== this.inventoryCooperativeKey(animal))
+                    || (this.birthYearFilter !== 'all' && (!String(animal.dam_id ?? '').trim() || String(birthDate).slice(0, 4) !== String(this.birthYearFilter)))) {
+                    return false;
+                }
+                if (!q) return true;
+
+                return [...this.animalIdentifiers(animal), this.farmerNameForAnimal(animal), this.cooperativeNameForAnimal(animal),
+                    this.cooperativesById[animal.cooperative_id]?.cooperative_code,
+                    ...this.fields.map(field => field.key === 'birthday' ? birthDate : animal[field.key])
+                ].some(value => this.normalizeLookup(value).includes(q));
             });
+
+            if (!this.sortKey) return rows;
+            return rows.map(animal => ({ animal, value: this.sortValue(animal) }))
+                .sort((a, b) => {
+                    const aBlank = a.value == null || a.value === '';
+                    const bBlank = b.value == null || b.value === '';
+                    if (aBlank !== bBlank) return Number(aBlank) - Number(bBlank);
+                    const order = this.sortKey === 'acquisition_cost' && !aBlank
+                        ? Number(a.value) - Number(b.value)
+                        : inventoryOrder.compare(String(a.value ?? ''), String(b.value ?? ''));
+                    const descending = (this.sortDirection === 'desc') !== (this.sortKey === 'age');
+                    return descending ? -order : order;
+                }).map(row => row.animal);
+        },
+
+        sortValue(animal) {
+            switch (this.sortKey) {
+                case 'farmer': return this.farmerNameForAnimal(animal);
+                case 'cooperative': return animal.association_coop_institution || this.cooperativeNameForAnimal(animal);
+                case 'birthday':
+                case 'age': return animal.birth_date || animal.birthday;
+                case 'tag_number': return animal.tag_number || animal.tag_no;
+                case 'classification': return this.hasNoClassification(animal) ? '' : animal.classification;
+                case 'birth_place': return animal.birth_place || animal.birthday_place;
+                case 'barangay': return this.locationValue(animal, 'barangay');
+                case 'region': return this.formatRegion(animal.region);
+                case 'acquisition_date': return animal.acquisition_date || animal.date_of_acquisition;
+                case 'status': return this.statusLabel(animal);
+                default: return animal[this.sortKey];
+            }
+        },
+
+        sortBy(key) {
+            this.sortDirection = this.sortKey === key && this.sortDirection === 'asc' ? 'desc' : 'asc';
+            this.sortKey = key;
+            this.page = 1;
         },
 
         get birthYearSummary() {
@@ -847,6 +880,51 @@ function carabaoInventoryPage() {
             return [...new Set(this.records.map(a=>normalizeProvince(a.province)).filter(Boolean))].sort();
         },
 
+        filterValues(field) {
+            return [...new Set(this.records.map(animal => String(animal[field] ?? '').trim()).filter(Boolean))]
+                .sort(inventoryOrder.compare);
+        },
+
+        get statusOptions() {
+            return [...new Set(this.records.map(animal => this.statusLabel(animal)))].sort(inventoryOrder.compare);
+        },
+
+        locationValue(animal, field) {
+            return String((field === 'barangay' ? animal.barangay || animal.brgy : animal[field]) ?? '').trim();
+        },
+
+        locationValues(field) {
+            const values = this.records
+                .filter(animal => this.provinceFilter === 'all' || normalizeProvince(animal.province) === this.provinceFilter)
+                .filter(animal => field !== 'barangay' || this.municipalityFilter === 'all' || this.locationValue(animal, 'municipality') === this.municipalityFilter)
+                .map(animal => this.locationValue(animal, field)).filter(Boolean);
+            return [...new Set(values)].sort(inventoryOrder.compare);
+        },
+
+        locationChanged(field) {
+            if (field === 'provinceFilter') this.municipalityFilter = 'all';
+            if (field === 'provinceFilter' || field === 'municipalityFilter') this.barangayFilter = 'all';
+            this.page = 1;
+        },
+
+        inventoryCooperativeKey(animal) {
+            if (animal.cooperative_id) return 'id:' + animal.cooperative_id;
+            const name = this.normalizeLookup(this.cooperativeNameForAnimal(animal));
+            return name ? 'name:' + name : '';
+        },
+
+        get inventoryCooperatives() {
+            const options = new Map();
+            for (const animal of this.records) {
+                const key = this.inventoryCooperativeKey(animal);
+                if (!key || options.has(key)) continue;
+                const name = this.cooperativeNameForAnimal(animal) || String(animal.cooperative_id);
+                const code = this.cooperativesById[animal.cooperative_id]?.cooperative_code;
+                options.set(key, { key, label: code ? name + ' (' + code + ')' : name });
+            }
+            return [...options.values()].sort((a, b) => inventoryOrder.compare(a.label, b.label));
+        },
+
         classificationKey(animal) {
             return this.hasNoClassification(animal) ? '' : String(animal.classification ?? '').trim().toLowerCase().replace(/[\s_-]+/g,'');
         },
@@ -907,8 +985,10 @@ function carabaoInventoryPage() {
         },
 
         get paginatedRecords() {
-            if (this.page>this.totalPages) this.page=this.totalPages;
-            return this.filteredRecords.slice((this.page-1)*this.perPage,this.page*this.perPage);
+            const rows = this.filteredRecords;
+            const lastPage = Math.max(1, Math.ceil(rows.length / this.perPage));
+            if (this.page > lastPage) this.page = lastPage;
+            return rows.slice((this.page - 1) * this.perPage, this.page * this.perPage);
         },
 
         countExit(value) {
@@ -943,6 +1023,9 @@ function carabaoInventoryPage() {
 
         detailValue(field, animal) {
             if(!animal) return '—';
+            if(field.key==='farmer_recipient') return this.farmerNameForAnimal(animal) || '—';
+            if(field.key==='tag_no') return animal.tag_number || animal.tag_no || '—';
+            if(field.key==='association_coop_institution') return animal.association_coop_institution || this.cooperativeNameForAnimal(animal) || '—';
             if(field.key==='region') return this.formatRegion(animal.region);
             const dateValues={birthday:animal.birth_date||animal.birthday,date_of_acquisition:animal.acquisition_date||animal.date_of_acquisition,date_of_disposal_death:animal.death_date||animal.date_of_disposal_death};
             if(Object.prototype.hasOwnProperty.call(dateValues,field.key)) return this.formatDateValue(dateValues[field.key]);
@@ -960,7 +1043,13 @@ function carabaoInventoryPage() {
             setTimeout(()=>this.toast.show=false,3500);
         },
 
+        formatCount(value) {
+            return Number(value ?? 0).toLocaleString();
+        },
+
         async loadRecords(announce = false) {
+            this.loadingRecords = true;
+            this.recordsError = '';
             try {
                 const response=await fetch(apiUrl,{headers:{'Accept':'application/json'}});
                 if (!response.ok) throw new Error(await this.errorMessage(response));
@@ -978,6 +1067,7 @@ function carabaoInventoryPage() {
             } catch (e) {
                 this.apiConnected=false;
                 this.records=[];
+                this.recordsError = e.message || 'Unable to load inventory records.';
                 console.error('Carabao inventory API load failed:',e);
                 if (announce) {
                     this.$dispatch('cbed-data-status', {
@@ -988,6 +1078,8 @@ function carabaoInventoryPage() {
                 } else {
                     this.notify('Unable to reload inventory records.','error');
                 }
+            } finally {
+                this.loadingRecords = false;
             }
         },
 
@@ -1030,10 +1122,14 @@ function carabaoInventoryPage() {
                 ]);
                 this.cooperatives = coops;
                 this.farmers = farmers;
+                this.cooperativesById = Object.fromEntries(coops.map(coop => [String(coop.id ?? coop.db_id ?? coop.cooperative_id), coop]));
+                this.farmersById = Object.fromEntries(farmers.map(farmer => [String(farmer.id ?? farmer.farmer_id), farmer]));
                 console.info(`Transfer lookups loaded: ${coops.length} cooperatives, ${farmers.length} farmers.`);
             } catch (e) {
                 this.cooperatives = [];
                 this.farmers = [];
+                this.cooperativesById = {};
+                this.farmersById = {};
                 console.error('Could not load transfer cooperative/farmer lists:', e);
                 this.notify('Could not load cooperatives or farmers. Check /admin/cooperatives/data and /admin/farmers/data in the browser.','error');
             }
@@ -1072,13 +1168,13 @@ function carabaoInventoryPage() {
 
         cooperativeNameForAnimal(animal) {
             const id=String(animal?.cooperative_id??'').trim();
-            const coop=this.cooperatives.find(c=>String(c?.id??c?.db_id??c?.cooperative_id??'').trim()===id);
-            return coop?this.cooperativeName(coop):String(animal?.cooperative_name??animal?.association_coop_institution??'').trim();
+            const coop=this.cooperativesById[id];
+            return coop ? this.cooperativeName(coop) : String(animal?.cooperative_name || animal?.association_coop_institution || '').trim();
         },
 
         farmerNameForAnimal(animal) {
             const id=String(animal?.farmer_id??'').trim();
-            const farmer=this.farmers.find(f=>String(f?.id??f?.farmer_id??'').trim()===id);
+            const farmer=this.farmersById[id];
             return farmer?this.farmerName(farmer):this.farmerRecipientName(animal?.farmer_recipient);
         },
 
@@ -1148,7 +1244,18 @@ function carabaoInventoryPage() {
         },
 
         clearFilters() {
-            this.search='';this.exitFilter='all';this.sexFilter='all';this.classificationFilter='all';this.provinceFilter='all';this.birthYearFilter='all';this.page=1;
+            this.search = '';
+            for (const key of ['exitFilter', 'sexFilter', 'classificationFilter', 'provinceFilter', 'municipalityFilter',
+                'barangayFilter', 'cooperativeFilter', 'breedFilter', 'statusFilter', 'birthYearFilter']) {
+                this[key] = 'all';
+            }
+            this.page = 1;
+        },
+
+        runRowAction(action, animal) {
+            if (action === 'view') this.viewAnimal(animal);
+            if (action === 'edit') this.editAnimal(animal);
+            if (action === 'delete') this.deleteAnimal(animal);
         },
 
         openAdd() {
@@ -1519,73 +1626,49 @@ function carabaoInventoryPage() {
 @endsection
 
 @push('styles')
+<link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ asset('css/private-farmers.css') }}">
 <style>
-[x-cloak]{display:none!important}
-.filter-input,.form-input{width:100%;border:1px solid #cbd5e1;border-radius:.5rem;background:#fff;padding:.625rem .75rem;font-size:.875rem;color:#1e293b;outline:none}
-.filter-input:focus,.form-input:focus{border-color:#0786a5;box-shadow:0 0 0 3px rgba(7,134,165,.14)}
-.filter-label{display:block;margin-bottom:.375rem;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#64748b}
-.action-primary,.action-secondary{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:.5rem;padding:.625rem 1rem;font-size:.875rem;font-weight:600}
-.action-primary{background:#0b1f3a;color:#fff}.action-primary:hover{background:#122b4d}
-.action-secondary{border:1px solid #cbd5e1;background:#fff;color:#334155}.action-secondary:hover{background:#f1f5f9}
+    .inventory-directory { container-type: inline-size; }
+    #inventory-table { scroll-margin-top: 1rem; }
+    .inventory-toolbar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+    .inventory-search { grid-column: 1 / -1; min-width: 0; }
+    .inventory-count { color: var(--dash-navy); font-size: 1.45rem; font-weight: 850; font-variant-numeric: tabular-nums; }
+    .inventory-year-button:hover, .inventory-year-button[aria-pressed="true"] {
+        border-color: #90a5c5;
+        background: var(--dash-surface);
+    }
+    .inventory-page .pf-table-scroll { scrollbar-gutter: stable; }
+    .inventory-data-table .pf-pinned { min-width: min(10rem, 40vw); }
+    .inventory-data-table thead .pf-pinned { padding-inline: 1rem; }
+    .inventory-pagination b { color: var(--dash-navy); font-variant-numeric: tabular-nums; }
+    .inventory-pagination select { border-color: var(--dash-border); }
 
-/* Hero */
-
-/* Stat cards */
-.pcc-stat-card{position:relative;overflow:hidden;border:1px solid #dce6ed;border-top:4px solid #0b5e8b;border-radius:1rem;box-shadow:0 5px 18px rgba(15,45,67,.06);transition:transform .16s ease,box-shadow .16s ease}
-.pcc-stat-card:hover{transform:translateY(-3px);box-shadow:0 14px 28px rgba(7,62,99,.13)}
-.pcc-stat-card:nth-child(2){border-top-color:#e87523}.pcc-stat-card:nth-child(3){border-top-color:#25835b}.pcc-stat-card:nth-child(4){border-top-color:#0786a5}
-.pcc-stat-icon{background:linear-gradient(145deg,#082d50,#0b6d9b);color:#fff;border-radius:1rem;box-shadow:0 8px 18px rgba(7,62,99,.2)}
-.pcc-stat-card:nth-child(2) .pcc-stat-icon{background:linear-gradient(145deg,#a94b0b,#f28a32)}
-.pcc-stat-card:nth-child(3) .pcc-stat-icon{background:linear-gradient(145deg,#176342,#38a36f)}
-.pcc-stat-card:nth-child(4) .pcc-stat-icon{background:linear-gradient(145deg,#075785,#0798b6)}
-
-/* Panels and tables */
-.inventory-panel{border-color:#dce6ed;box-shadow:0 7px 24px rgba(15,45,67,.06)}
-.inventory-panel thead,.inventory-panel thead th{background:#103c60;color:#fff;font-weight:700}
-.inventory-panel thead th{border-bottom:3px solid #e8b22f}
-.inventory-panel .inventory-province-summary thead,.inventory-panel .inventory-province-summary thead th{background:#f8fafc;color:#475569}
-.inventory-panel .inventory-province-summary thead th{border-bottom:1px solid #e2e8f0}
-.inventory-panel tbody tr{transition:background-color .14s ease}
-.inventory-panel tbody tr:hover{background:#f0f8fb}
-.inventory-data-table{border-collapse:separate;border-spacing:0}
-.inventory-data-table thead th{position:sticky;top:0;z-index:20}
-.inventory-data-table tbody tr:nth-child(even){background:#f8fafc}
-.inventory-data-table tbody tr:hover{background:#f0f8fb}
-.inventory-data-table tbody td{border-bottom:1px solid #e8edf3;vertical-align:middle}
-.inventory-data-table [class*="inventory-sticky-"]{position:sticky;box-sizing:border-box;background:#fff;box-shadow:1px 0 0 #e2e8f0;padding-left:.5rem;padding-right:.5rem;white-space:normal;overflow-wrap:anywhere}
-.inventory-data-table .inventory-sticky-2{left:0;width:170px;min-width:170px;max-width:170px}
-.inventory-data-table .inventory-sticky-3{left:170px;width:152px;min-width:152px;max-width:152px}
-.inventory-data-table .inventory-sticky-4{left:322px;width:136px;min-width:136px;max-width:136px}
-.inventory-data-table .inventory-sticky-5{left:458px;width:88px;min-width:88px;max-width:88px}
-.inventory-data-table .inventory-sticky-6{left:546px;width:64px;min-width:64px;max-width:64px;box-shadow:3px 0 5px -2px #94a3b8}
-.inventory-data-table tbody [class*="inventory-sticky-"]{z-index:5}
-.inventory-data-table tbody tr:nth-child(even) [class*="inventory-sticky-"]{background:#f8fafc}
-.inventory-data-table tbody tr:hover [class*="inventory-sticky-"]{background:#f0f8fb}
-.inventory-data-table thead [class*="inventory-sticky-"]{z-index:30;background:#103c60;color:#fff;box-shadow:none}
-.inventory-data-table input{min-height:36px}
-.inventory-data-table tbody td:last-child button{min-width:36px;min-height:36px}
-
-/* Modals */
-.inventory-modal-backdrop{animation:inventory-fade-in .14s ease-out}
-.inventory-modal-panel{border:1px solid #dbe4ee}
-.inventory-modal-header{position:sticky;top:0;z-index:50;background:linear-gradient(105deg,#082d50,#075785);border-color:#075785}
-.inventory-modal-header h3,.inventory-modal-header p{color:#fff!important}
-.inventory-modal-header button{display:grid;width:2.5rem;height:2.5rem;place-items:center;border:1px solid rgba(255,255,255,.3);border-radius:.75rem;color:#fff}
-.inventory-modal-header button:hover{background:rgba(255,255,255,.14)}
-.inventory-modal-panel form>h4{border-left:4px solid #e8b22f;padding:.65rem 0 .65rem .8rem;color:#12345a;background:linear-gradient(90deg,#eaf0f6,transparent 78%);border-radius:0 .5rem .5rem 0}
-.inventory-modal-panel label{color:#334155;line-height:1.4}
-.inventory-modal-panel .field-input{min-height:44px}
-.inventory-modal-panel textarea.field-input{min-height:88px}
-.inventory-modal-panel button.bg-blue-700{background:#0b1f3a}
-.inventory-modal-panel button.bg-blue-700:hover{background:#122b4d}
-.inventory-modal-panel table thead{position:sticky;top:0;z-index:10}
-.inventory-modal-panel table input,.inventory-modal-panel table select{min-height:40px;border:1px solid #cbd5e1;border-radius:.5rem;background:#fff;padding:.5rem .6rem}
-.inventory-modal-panel table tbody tr:nth-child(even){background:#f8fafc}
-.inventory-detail-card{transition:border-color .15s ease,transform .15s ease}
-.inventory-detail-card:hover{border-color:#93c5fd;transform:translateY(-1px)}
-.field-input{display:block;width:100%;margin-top:.35rem;border:1px solid #cbd5e1;border-radius:.5rem;padding:.65rem .75rem;font-weight:400;background:#fff}
-.field-input:focus{outline:2px solid #dbe4ee;border-color:#0b1f3a}
-@keyframes inventory-fade-in{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.inventory-page *,.inventory-page *::before,.inventory-page *::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+    .inventory-modal-panel { max-height: 92dvh; overflow: auto; box-shadow: 0 18px 52px #0b1f3a30; }
+    .inventory-modal-header { position: sticky; top: 0; z-index: 3; background: var(--dash-white); border-color: var(--dash-border); }
+    .inventory-modal-header h3, .inventory-modal-panel h4 { color: var(--dash-navy); }
+    .inventory-modal-panel .field-input {
+        display: block;
+        width: 100%;
+        min-height: 2.65rem;
+        margin-top: .35rem;
+        padding: .45rem .65rem;
+        border: 1px solid var(--dash-border);
+        border-radius: .55rem;
+        background: var(--dash-white);
+        color: var(--dash-ink);
+        font-size: .875rem;
+        font-weight: 500;
+    }
+    .inventory-modal-panel textarea.field-input { min-height: 5rem; }
+    .inventory-modal-panel table :is(input, select) { border-color: var(--dash-border); background: var(--dash-white); }
+    .inventory-modal-panel table thead { border-bottom: 1px solid var(--dash-border); background: var(--dash-surface); color: var(--dash-navy); }
+    .inventory-modal-panel label { color: var(--dash-ink); }
+    @container (min-width: 48rem) {
+        .inventory-search { grid-column: span 2; }
+    }
+    @media (min-width: 1280px) {
+        .inventory-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    }
 </style>
 @endpush

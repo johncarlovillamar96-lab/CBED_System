@@ -486,9 +486,13 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          return $this->productIndex($request, $module, $search);
      }elseif($module==='fhpr'){
          $columns=array_values(array_diff($this->fhprDisplayColumns(), ['record_source']));
-         $records=$this->fhprRecords();
+         $records=$this->fhprRecords(directory: true);
          $fhprFilters=$request->validate([
              'cooperative_id' => ['nullable', 'integer', 'min:1'],
+             'province' => ['nullable', 'string', 'max:150'],
+             'municipality' => ['nullable', 'string', 'max:150'],
+             'mating_from' => ['nullable', 'date_format:Y-m-d'],
+             'mating_to' => ['nullable', 'date_format:Y-m-d'],
              'classification' => ['nullable', 'string', 'max:150'],
              'pregnancy_status' => ['nullable', 'string', 'max:100'],
              'mating_type' => ['nullable', 'string', 'max:100'],
@@ -500,14 +504,15 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          ]);
          $fhprCooperatives=$records->whereNotNull('_filter_cooperative_id')
              ->unique('_filter_cooperative_id')->sortBy('cooperative_name_display', SORT_NATURAL | SORT_FLAG_CASE);
-         $filterColumns=['classification' => 'status_updated', 'pregnancy_status' => 'pregnancy_status', 'mating_type' => 'ai_or_n'];
+         $filterColumns=['classification' => 'status_updated', 'pregnancy_status' => 'pregnancy_status', 'mating_type' => 'ai_or_n',
+             'province' => '_filter_province', 'municipality' => '_filter_municipality'];
          $fhprOptions=[];
          foreach($filterColumns as $filter => $column){
              $fhprOptions[$filter]=$records->pluck($column)->filter(fn($value)=>filled($value))
                  ->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
          }
          $fhprOptions['mating_year']=$records->pluck('_mating_year')->filter()->unique()->sortDesc()->values();
-         $searchColumns=[...$columns, '_date_search', '_date_of_birth_search', '_inventory_animal_id', '_inventory_registry_number', '_inventory_tag_number', '_inventory_bolus_id', '_mating_search'];
+         $searchColumns=[...$columns, '_date_search', '_date_of_birth_search', '_inventory_animal_id', '_inventory_registry_number', '_inventory_tag_number', '_inventory_bolus_id', '_mating_search', '_filter_province', '_filter_municipality'];
          $searchTerms=Str::of($search)->ascii()->lower()->squish()->explode(' ')->filter(fn($term)=>$term!=='');
          $records=$records->filter(function($row)use($fhprFilters,$filterColumns,$searchColumns,$searchTerms){
              if(isset($fhprFilters['cooperative_id']) && (int)$row->_filter_cooperative_id !== (int)$fhprFilters['cooperative_id']){
@@ -520,6 +525,8 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              }
              if ((filled($fhprFilters['mating_year'] ?? null) && $row->_mating_year !== (string) $fhprFilters['mating_year'])
                  || (filled($fhprFilters['mating_date'] ?? null) && $row->_mating_date !== $fhprFilters['mating_date'])
+                 || (isset($fhprFilters['mating_from']) && (!$row->_mating_date || $row->_mating_date < $fhprFilters['mating_from']))
+                 || (isset($fhprFilters['mating_to']) && (!$row->_mating_date || $row->_mating_date > $fhprFilters['mating_to']))
                  || (isset($fhprFilters['parity']) && ((int) ($row->parity ?? 0) > 0) !== ($fhprFilters['parity'] === 'with'))
                  || (!empty($fhprFilters['unreported_calves']) && $row->pregnancy_status !== 'Positive')
                  || (!empty($fhprFilters['overdue_calves']) && ($row->days_pregnant ?? 0) < 280)) {
@@ -535,9 +542,23 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              'positive' => $records->where('pregnancy_status', 'Positive')->unique('carabao_id')->count(),
              'with_ai' => $records->where('ai_count', '>', 0)->unique('carabao_id')->count(),
          ];
+         $requestedSort=$request->string('sort')->toString();
+         $fhprSort=in_array($requestedSort, $columns, true) ? $requestedSort : '';
+         $fhprDirection=$request->query('direction') === 'desc' ? 'desc' : 'asc';
+         if ($fhprSort !== '') {
+             $records=$records->sort(function ($left, $right) use ($fhprSort, $fhprDirection) {
+                 $value=fn ($row) => $fhprSort === 'age' ? $row->_date_of_birth_search
+                     : (array_key_exists($fhprSort, $row->_sort_dates) ? $row->_sort_dates[$fhprSort] : ($row->{$fhprSort} ?? null));
+                 $a=$value($left);
+                 $b=$value($right);
+                 if (blank($a) || blank($b)) return (int) blank($a) <=> (int) blank($b);
+                 $order=is_numeric($a) && is_numeric($b) ? $a <=> $b : strnatcasecmp((string) $a, (string) $b);
+                 return (($fhprDirection === 'desc') !== ($fhprSort === 'age')) ? -$order : $order;
+             })->values();
+         }
          $perPage=TablePagination::size($request);$total=$records->count();
          $page=min(LengthAwarePaginator::resolveCurrentPage(),max(1,(int)ceil($total/$perPage)));
-         $rows=new LengthAwarePaginator($records->slice(($page-1)*$perPage,$perPage)->values(),$total,$perPage,$page,['path'=>$request->url(),'query'=>$request->query()]);
+         $rows=(new LengthAwarePaginator($records->slice(($page-1)*$perPage,$perPage)->values(),$total,$perPage,$page,['path'=>$request->url(),'query'=>$request->query()]))->fragment('fhpr-records');
      }else{
          $query=DB::table($table);if(in_array($module,['meat','manure'],true))$query->where('product_type',$module);if($search!=='')$query->where(function($builder)use($columns,$search){foreach($columns as $column)$builder->orWhere($column,'like','%'.$search.'%');});$rows=$query->orderByDesc('id')->paginate(TablePagination::size($request))->withQueryString();
      }
@@ -548,7 +569,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          default => null,
      };
      $bcsScores=$module==='bcs'?DB::table('bcs_records')->whereNotNull('body_condition_score')->distinct()->orderBy('body_condition_score')->pluck('body_condition_score')->map(fn($score)=>number_format((float)$score,2,'.',''))->values():collect();
-     return view('modules.index',compact('module','table','rows','columns','moduleTitle','bcsScores')+($module==='health'?compact('healthSummary','healthAnimals','healthFilters','healthCooperatives','healthBreeds'):[])+($module==='milk'?compact('milkSummary','milkCooperatives','milkFarmers','milkAnimals','milkYears','milkFilters','selectedYear','milkYearlySummaries','milkQuarterSummaries'):[])+($module==='bcs'?compact('bcsFilters','bcsCooperatives','bcsSummary'):[])+($module==='fhpr'?compact('fhprFilters','fhprCooperatives','fhprOptions','fhprSummary'):[]));
+     return view('modules.index',compact('module','table','rows','columns','moduleTitle','bcsScores')+($module==='health'?compact('healthSummary','healthAnimals','healthFilters','healthCooperatives','healthBreeds'):[])+($module==='milk'?compact('milkSummary','milkCooperatives','milkFarmers','milkAnimals','milkYears','milkFilters','selectedYear','milkYearlySummaries','milkQuarterSummaries'):[])+($module==='bcs'?compact('bcsFilters','bcsCooperatives','bcsSummary'):[])+($module==='fhpr'?compact('fhprFilters','fhprCooperatives','fhprOptions','fhprSummary','fhprSort','fhprDirection'):[]));
  }
 
  private function productIndex(Request $request, string $module, string $search)
@@ -932,7 +953,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
      return array_values(array_unique($columns));
  }
 
- private function fhprRecords(): \Illuminate\Support\Collection
+ private function fhprRecords(bool $directory = false): \Illuminate\Support\Collection
  {
      $dateColumns=collect(Schema::getColumns('fhpr_records'))
          ->filter(fn($column)=>in_array($column['type_name'],['date','datetime','timestamp'],true)
@@ -978,6 +999,13 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          ->selectSub((clone $latestMating)->select('source_data'),'_latest_mating_source')
          ->selectRaw("COALESCE(NULLIF(inventory_animal.registry_number, ''), NULLIF(inventory_animal.animal_id, ''), NULLIF(fhpr_records.registry_number, ''), 'N/A') as animal_identifier")
          ->selectRaw("COALESCE(NULLIF(TRIM(cooperative.cooperative_name), ''), 'N/A') as cooperative_name_display");
+     if ($directory) {
+         foreach (['province', 'municipality'] as $field) {
+             $animalLocation=Schema::hasColumn('carabaos', $field) ? "NULLIF(TRIM(inventory_animal.{$field}), '')" : 'NULL';
+             $cooperativeLocation=Schema::hasColumn('cooperatives', $field) ? "NULLIF(TRIM(cooperative.{$field}), '')" : 'NULL';
+             $records->selectRaw("COALESCE({$animalLocation}, {$cooperativeLocation}) as _filter_{$field}");
+         }
+     }
      foreach (['tag_number', 'bolus_id'] as $column) {
          if (Schema::hasColumn('carabaos', $column)) {
              $records->addSelect("inventory_animal.$column as _inventory_$column");
@@ -1045,8 +1073,9 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          $row->record_source='FHPR Breeding';
      });
      $ordered=$records->sortByDesc('id')->values();
-     $ordered->each(function($row)use($dateColumns){
+     $ordered->each(function($row)use($dateColumns,$directory){
          $row->tag_number=$this->displayFhprTagNumber($row->tag_number??null);
+         if ($directory) $row->_sort_dates=array_intersect_key((array) $row, array_flip($dateColumns));
          foreach($dateColumns as $column)$row->{$column}=$this->formatFhprDate($row->{$column}??null);
          unset($row->cooperative_id,$row->registry_number,$row->source_data,$row->_pregnancy_record_id,$row->_pregnancy_mating_date,$row->_latest_mating_source);
      });
