@@ -24,6 +24,7 @@ function calfDropPage(monitoringMode = false) {
         birthYearCooperative: '',
         birthYearStatus: '',
         calfHistory: null,
+        calfHistoryUnavailable: false,
         calfHistoryLoading: false,
         calfHistoryError: '',
         calfPrintFromYear: '',
@@ -1453,13 +1454,19 @@ function calfDropPage(monitoringMode = false) {
             this.loadCalfHistory();
         },
         async loadCalfHistory() {
-            if (this.calfHistory || this.calfHistoryLoading) return;
+            if (this.calfHistory || this.calfHistoryUnavailable || this.calfHistoryLoading) return;
             this.calfHistoryLoading = true;
             this.calfHistoryError = '';
             try {
                 const response = await fetch(@js(route('ui.calves.history', [], false)), { headers: { Accept: 'application/json' } });
                 if (!response.ok) throw new Error('History request failed');
-                this.calfHistory = await response.json();
+                const history = await response.json();
+                if (history.available === false) {
+                    this.calfHistoryUnavailable = true;
+                    return;
+                }
+                if (!Array.isArray(history.rows)) throw new Error('Invalid history worksheet');
+                this.calfHistory = history;
             } catch {
                 this.calfHistoryError = 'Calf Drop History could not be loaded.';
             } finally {

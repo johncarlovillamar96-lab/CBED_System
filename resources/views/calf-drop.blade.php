@@ -11,9 +11,7 @@
 
 @section('content')
 <div x-data="calfDropPage()" x-cloak class="calf-records-page livestock-dashboard private-farmer-workspace breeding-workspace min-w-0">
-    <header class="dash-header">
-        <div><p class="dash-breadcrumb">Animal Management <span aria-hidden="true">/</span> Calf Drop</p><h1>Calf Records</h1></div>
-        <div class="pf-actions">
+    <x-breeding-page-header title="Calf Records" breadcrumb="Calf Drop">
             <div class="calf-history-actions pf-actions">
                 <button type="button" @click="openCalfHistory()" aria-haspopup="dialog" class="dash-button">View Calf Drop History</button>
                 @include('partials.calf-drop-notifications', ['inline' => true])
@@ -25,8 +23,7 @@
             @if(auth()->user()->isAdmin())
                 <button type="button" @click="openAdd()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Calf Record</button>
             @endif
-        </div>
-    </header>
+    </x-breeding-page-header>
 
     <section class="dash-kpis" aria-label="Calf records summary">
         <template x-for="card in summaryCards" :key="card.title">
@@ -41,13 +38,9 @@
     {{-- Distribution panels --}}
     <section class="mb-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <article class="dash-card min-w-0 overflow-hidden" aria-labelledby="calves-by-province-title">
-            <header class="flex items-start gap-3 border-b border-slate-200 p-5">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700" aria-hidden="true"><i class="fa-solid fa-map-location-dot"></i></span>
-                <div>
-                    <h2 id="calves-by-province-title" class="font-bold text-slate-900">Calf Records by Province</h2>
-                    <p class="mt-1 text-xs text-slate-500" x-text="filteredRecords.length + ' matching ' + (filteredRecords.length === 1 ? 'record' : 'records')"></p>
-                </div>
-            </header>
+            <x-breeding-panel-heading title="Calf Records by Province" heading-id="calves-by-province-title" icon="fa-solid fa-map-location-dot">
+                <p x-text="filteredRecords.length + ' matching ' + (filteredRecords.length === 1 ? 'record' : 'records')"></p>
+            </x-breeding-panel-heading>
             <div class="max-h-72 overflow-y-auto p-5">
                 <ol class="space-y-4">
                     <template x-for="province in distribution('province')" :key="province.name">
@@ -64,13 +57,9 @@
             </div>
         </article>
         <article class="dash-card min-w-0 overflow-hidden" aria-labelledby="calves-by-year-title">
-            <header class="flex items-start gap-3 border-b border-slate-200 p-5">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span>
-                <div>
-                    <h2 id="calves-by-year-title" class="font-bold text-slate-900">Calf Records by Birth Year</h2>
-                    <p class="mt-1 text-xs text-slate-500">Total uses the worksheet when available. With Calf ID follows your filters. Not Reported uses the full ID count.</p>
-                </div>
-            </header>
+            <x-breeding-panel-heading title="Calf Records by Birth Year" heading-id="calves-by-year-title" icon="fa-regular fa-calendar" tone="green">
+                <p>Total uses the worksheet when available. With Calf ID follows your filters. Not Reported uses the full ID count.</p>
+            </x-breeding-panel-heading>
             <div class="max-h-72 overflow-y-auto p-5">
                 <div class="mb-2 mr-7 grid grid-cols-4 gap-2 px-3 text-xs font-semibold text-slate-600">
                     <span>Year</span>
@@ -279,6 +268,7 @@
             </header>
             <div class="min-h-0 overflow-auto" tabindex="0" role="region" aria-label="Calf Drop History worksheet">
                 <p x-show="calfHistoryLoading" class="p-5 text-sm text-slate-500" role="status">Loading calf history…</p>
+                <p x-show="calfHistoryUnavailable" class="p-5 text-sm text-slate-500" role="status">The historical worksheet is unavailable in this installation. Registered calf records are still included in the birth-year summary.</p>
                 <div x-show="calfHistoryError" class="flex items-center gap-3 p-5 text-sm">
                     <p role="alert" class="text-rose-700" x-text="calfHistoryError"></p>
                     <button type="button" @click="loadCalfHistory()" class="font-semibold text-blue-700 underline">Retry</button>

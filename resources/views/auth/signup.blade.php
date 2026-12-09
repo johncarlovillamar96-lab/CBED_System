@@ -1,11 +1,20 @@
 @extends('layouts.admin')
 
 @section('title', 'Accounts')
+@section('workspaceBodyClass', 'dashboard-workspace')
+
+@include('partials.records-workspace-assets')
 
 @section('content')
+<div class="dashboard-workspace records-workspace breeding-workspace private-farmer-workspace space-y-5">
     @if (session('success'))
-        <div x-data="{ notice: @js(session('success')), description: @js(session('success_description', '')), noticeType: 'success' }">
-            @include('partials.action-toast', ['showDescription' => true])
+        <div class="records-notice" data-tone="success" role="status" x-data="{ open: true }" x-show="open">
+            <x-cbed-line-icon name="check" />
+            <div class="min-w-0 flex-1">
+                <p class="font-semibold">{{ session('success') }}</p>
+                @if (session('success_description')) <p>{{ session('success_description') }}</p> @endif
+            </div>
+            <button type="button" class="cbed-close-button" @click="open = false" aria-label="Dismiss notification"><x-cbed-line-icon name="x" /></button>
         </div>
     @endif
 
@@ -16,23 +25,23 @@
             'delete' => ['Delete account', 'fa-trash'],
         ];
     @endphp
-    <x-admin-page-header page="accounts" title="Accounts">
-        <button type="button" id="open-account-signup" aria-haspopup="dialog" aria-controls="account-signup" class="cbed-add-button">
-            <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Create Account
+    <x-breeding-page-header section="Administration" breadcrumb="Accounts" title="Accounts">
+        <button type="button" id="open-account-signup" aria-haspopup="dialog" aria-controls="account-signup" class="dash-button pf-primary">
+            <x-cbed-line-icon name="plus" /> Create Account
         </button>
-    </x-admin-page-header>
+    </x-breeding-page-header>
 
-    <section aria-label="Account list" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div class="overflow-x-auto">
-            <table class="w-full min-w-[32rem] text-left text-sm">
-                <thead class="bg-[#103c60] text-xs uppercase text-white">
+    <section aria-label="Account list" class="dash-card overflow-hidden">
+        <div class="pf-table-scroll" role="region" aria-label="Accounts table" tabindex="0">
+            <table data-mobile-table-disabled class="pf-table w-full min-w-[38rem] text-left text-sm">
+                <thead class="text-xs uppercase tracking-wide">
                     <tr>
-                        <th scope="col" class="sticky left-0 z-10 min-w-40 bg-[#103c60] px-5 py-3">Full Name</th>
-                        <th scope="col" class="px-5 py-3">Sex</th>
-                        <th scope="col" class="px-5 py-3">Email</th>
-                        <th scope="col" class="px-5 py-3">Role</th>
-                        <th scope="col" class="px-5 py-3">Status</th>
-                        <th scope="col" class="px-5 py-3">Actions</th>
+                        <th scope="col" class="pf-table-heading pf-pinned min-w-40">Full Name</th>
+                        <th scope="col" class="pf-table-heading">Sex</th>
+                        <th scope="col" class="pf-table-heading">Email</th>
+                        <th scope="col" class="pf-table-heading">Role</th>
+                        <th scope="col" class="pf-table-heading">Status</th>
+                        <th scope="col" class="pf-table-heading">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -41,11 +50,11 @@
                             $fullName = trim($account->first_name.' '.$account->last_name) ?: trim($account->name);
                         @endphp
                         <tr class="group hover:bg-slate-50">
-                            <th scope="row" class="sticky left-0 z-10 break-words bg-white px-5 py-3 font-semibold text-slate-900 group-hover:bg-slate-50">{{ $fullName !== '' ? $fullName : 'Name not set' }}</th>
+                            <th scope="row" class="pf-pinned break-words font-semibold text-slate-900">{{ $fullName !== '' ? $fullName : 'Name not set' }}</th>
                             <td class="px-5 py-3">{{ \App\Models\User::SEX_OPTIONS[$account->sex] ?? '—' }}</td>
                             <td class="break-all px-5 py-3">{{ $account->email }}</td>
                             <td class="whitespace-nowrap px-5 py-3">{{ $roles[$account->role] ?? $account->role }}</td>
-                            <td class="whitespace-nowrap px-5 py-3">{{ $account->is_active ? 'Active' : 'Deactivated' }}</td>
+                            <td class="whitespace-nowrap px-5 py-3"><span class="breeding-badge {{ $account->is_active ? 'is-good' : 'is-neutral' }}">{{ $account->is_active ? 'Active' : 'Deactivated' }}</span></td>
                             <td class="whitespace-nowrap px-5 py-3">
                                 <div class="flex items-center">
                                     @foreach ($rowActions as $option => [$label, $icon])
@@ -61,7 +70,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">No accounts on this page.</td></tr>
+                        <tr><td colspan="6" class="records-empty">No accounts on this page.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -74,59 +83,71 @@
     @endif
 
     <dialog id="account-signup" aria-labelledby="account-signup-title" @if ($errors->signup->any()) data-reopen @endif
-            class="m-auto max-h-[90vh] w-11/12 max-w-lg overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60">
-        <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
+            class="pf-dialog m-auto w-11/12 max-w-2xl p-0">
+        <div class="signup-brand flex items-center gap-3 px-4 py-3 sm:px-6">
+            <x-carabao-header-logo :size="40" :badge="true" class="shrink-0" />
+            <img src="{{ asset('images/da-pcc-nias-login.png') }}" alt="Department of Agriculture, Philippine Carabao Center–National Institute for Animal Sciences" width="1920" height="471" class="signup-agency-banner">
+        </div>
+        <header class="flex items-center justify-between gap-3 border-b px-4 py-4 sm:px-6">
             <h2 id="account-signup-title" class="text-xl font-bold text-[#12345a]">Create Account</h2>
-            <button type="button" data-close-account-signup class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            <button type="button" data-close-account-signup class="cbed-close-button" aria-label="Close"><x-cbed-line-icon name="x" /></button>
         </header>
-        <form method="POST" action="{{ route('signup.store', absolute: false) }}" class="space-y-4 p-6">
+        <form method="POST" action="{{ route('signup.store', absolute: false) }}" class="signup-form space-y-4 p-4 sm:p-6">
             @csrf
             @if ($errors->signup->any())
-                <ul class="list-inside list-disc rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">
-                    @foreach ($errors->signup->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
+                <div class="records-notice" data-tone="error" role="alert" tabindex="-1" id="signup-validation">
+                    <x-cbed-line-icon name="alert" />
+                    <ul class="list-inside list-disc">
+                        @foreach ($errors->signup->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
             @endif
             <div class="grid gap-4 sm:grid-cols-2">
-                <label class="block text-sm font-semibold">First Name
-                    <input name="first_name" value="{{ $errors->signup->any() && is_string(old('first_name')) ? old('first_name') : '' }}" class="mt-1 block w-full rounded-lg border border-slate-300 p-2.5 font-normal" required maxlength="127" autocomplete="off" autofocus>
+                <label class="pf-label">First Name
+                    <input name="first_name" value="{{ $errors->signup->any() && is_string(old('first_name')) ? old('first_name') : '' }}" class="pf-input" required maxlength="127" autocomplete="off" autofocus>
                 </label>
-                <label class="block text-sm font-semibold">Last Name
-                    <input name="last_name" value="{{ $errors->signup->any() && is_string(old('last_name')) ? old('last_name') : '' }}" class="mt-1 block w-full rounded-lg border border-slate-300 p-2.5 font-normal" required maxlength="127" autocomplete="off">
+                <label class="pf-label">Last Name
+                    <input name="last_name" value="{{ $errors->signup->any() && is_string(old('last_name')) ? old('last_name') : '' }}" class="pf-input" required maxlength="127" autocomplete="off">
                 </label>
             </div>
-            <label class="block text-sm font-semibold">Sex
-                <select name="sex" class="mt-1 block w-full rounded-lg border border-slate-300 p-2.5 font-normal">
-                    <option value="">Not specified</option>
-                    @foreach (\App\Models\User::SEX_OPTIONS as $value => $label)
-                        <option value="{{ $value }}" @selected($errors->signup->any() && old('sex') === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <label class="pf-label">Sex
+                    <select name="sex" class="pf-input">
+                        <option value="">Not specified</option>
+                        @foreach (\App\Models\User::SEX_OPTIONS as $value => $label)
+                            <option value="{{ $value }}" @selected($errors->signup->any() && old('sex') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label class="pf-label">Role
+                    <select name="role" class="pf-input" required>
+                        @foreach ($roles as $value => $label)
+                            <option value="{{ $value }}" @selected(($errors->signup->any() ? old('role') : \App\Models\User::NON_ADMIN) === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            </div>
+            <label class="pf-label">Email
+                <input type="email" name="email" value="{{ $errors->signup->any() && is_string(old('email')) ? old('email') : '' }}" class="pf-input" required maxlength="255" autocomplete="off" @if ($errors->signup->has('email')) aria-invalid="true" aria-describedby="signup-validation" @endif>
             </label>
-            <label class="block text-sm font-semibold">Email
-                <input type="email" name="email" value="{{ $errors->signup->any() && is_string(old('email')) ? old('email') : '' }}" class="mt-1 block w-full rounded-lg border border-slate-300 p-2.5 font-normal" required maxlength="255" autocomplete="off">
-            </label>
-            <label class="block text-sm font-semibold">Role
-                <select name="role" class="mt-1 block w-full rounded-lg border border-slate-300 p-2.5 font-normal" required>
-                    @foreach ($roles as $value => $label)
-                        <option value="{{ $value }}" @selected(($errors->signup->any() ? old('role') : \App\Models\User::NON_ADMIN) === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <label class="block text-sm font-semibold">Password
-                <x-password-input required :minlength="\App\Models\User::MIN_PASSWORD_LENGTH" maxlength="72" autocomplete="new-password" />
-                <span class="mt-1 block text-xs font-normal text-slate-600">Use at least {{ \App\Models\User::MIN_PASSWORD_LENGTH }} characters.</span>
-            </label>
-            <label class="block text-sm font-semibold">Confirm password
-                <x-password-input name="password_confirmation" required autocomplete="new-password" />
-            </label>
-            <div class="flex justify-end gap-2 border-t border-slate-200 pt-4">
-                <button type="button" data-close-account-signup class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Cancel</button>
-                <button type="submit" class="cbed-save-button">Create Account</button>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <label class="pf-label">Password
+                    <x-password-input class="pf-input" aria-describedby="signup-password-hint" :aria-invalid="$errors->signup->has('password') ? 'true' : 'false'" required :minlength="\App\Models\User::MIN_PASSWORD_LENGTH" maxlength="72" autocomplete="new-password" />
+                    <span id="signup-password-hint" class="mt-1 block text-xs font-normal text-slate-600">Use at least {{ \App\Models\User::MIN_PASSWORD_LENGTH }} characters.</span>
+                </label>
+                <label class="pf-label">Confirm password
+                    <x-password-input class="pf-input" name="password_confirmation" required autocomplete="new-password" />
+                </label>
+            </div>
+            <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
+                <button type="button" data-close-account-signup class="dash-button">Cancel</button>
+                <button type="submit" class="dash-button pf-primary">Create Account</button>
             </div>
         </form>
     </dialog>
+</div>
 @endsection
 
 @push('scripts')
@@ -142,6 +163,7 @@
             signupDialog.addEventListener('close', () => signupButton.focus());
             if (signupDialog.hasAttribute('data-reopen')) {
                 signupDialog.showModal();
+                signupDialog.querySelector('#signup-validation').focus();
             }
             const accountAction = document.getElementById('account-action');
             if (accountAction) {

@@ -3,47 +3,55 @@
 @section('title', 'Monitoring | CBED')
 @section('dataSource', 'database')
 @section('page-heading', 'Monitoring')
+@section('workspaceBodyClass', 'dashboard-workspace')
+@include('partials.breeding-directory-assets')
 
 @section('content')
-<div class="inventory-page monitoring-page mating-dashboard min-w-0 bg-slate-50 text-slate-800">
-    <div class="pcc-mating-hero mb-7 flex flex-col gap-5 rounded-2xl p-5 text-white shadow-xl sm:p-6 lg:flex-row lg:items-center lg:justify-between">
-        <div class="flex items-center gap-4">
-            <x-workspace-header-icon page="monitoring" />
-            <div>
-                <div class="mb-2 flex flex-wrap items-center gap-2 text-sm text-blue-100"><i class="fa-solid fa-house"></i><span>/</span><span>CBED Data System</span><span>/</span><span>Animal Management</span><span>/</span><b class="text-white">Monitoring</b></div>
-                <h1 class="text-2xl font-bold text-white sm:text-3xl">Animal Monitoring</h1>
-                <p class="mt-1 text-sm text-blue-100">Review animal monitoring records by cooperative, farmer, registry number, and visit date.</p>
-                <span class="pcc-program-tag"><i class="fa-solid fa-seedling"></i> Animal Management · Monitoring</span>
-            </div>
-        </div>
-        <div class="flex flex-wrap gap-2">
-            @if(auth()->user()->canManageMonitoring() && !$cooperatives->isEmpty())<button type="button" onclick="openMonitoringModal()" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus"></i>Add Monitoring Record</button>@endif
-            @if(empty($offlineShell))<a href="{{ route('ui.activity-logs.monitoring') }}" class="action-secondary"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Activity Logs</a>@endif
-        </div>
-    </div>
+<div class="monitoring-page livestock-dashboard private-farmer-workspace breeding-workspace min-w-0" data-table-drag-disabled>
+    <x-breeding-page-header title="Animal Monitoring" breadcrumb="Monitoring">
+        @if(empty($offlineShell))
+            <a href="{{ route('ui.activity-logs.monitoring') }}" class="dash-button"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Activity Logs</a>
+        @endif
+        @if(auth()->user()->canManageMonitoring() && !$cooperatives->isEmpty())
+            <button type="button" onclick="openMonitoringModal()" class="dash-button pf-primary" aria-haspopup="dialog"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Monitoring Record</button>
+        @endif
+    </x-breeding-page-header>
 
     @if(auth()->user()->canManageMonitoring())
-    <section id="monitoring-sync-panel" hidden class="mb-6 rounded-xl border border-slate-200 bg-white px-4 py-3 print:hidden" aria-label="Monitoring synchronization">
+    <section id="monitoring-sync-panel" hidden class="dash-card px-5 py-4 print:hidden" aria-label="Monitoring synchronization">
         <div id="monitoring-offline-strip" class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                <strong id="monitoring-connection" role="status">Checking connection…</strong>
+                <strong id="monitoring-connection" class="breeding-badge" role="status">Checking connection…</strong>
                 <span>Pending <strong id="monitoring-pending-count">0</strong></span>
                 <span>Last sync <time id="monitoring-last-sync">Never</time></span>
             </div>
-            <button id="monitoring-sync-now" type="button" class="action-secondary disabled:opacity-50" disabled>Sync Now</button>
+            <button id="monitoring-sync-now" type="button" class="dash-button" disabled><i class="fa-solid fa-rotate" aria-hidden="true"></i> Sync Now</button>
         </div>
         <p id="monitoring-sync-message" class="mt-1 text-sm text-slate-600" role="status"></p>
         <ul id="monitoring-pending-list" class="mt-2 space-y-2"></ul>
     </section>
+    <dialog id="monitoring-discard-dialog" aria-labelledby="monitoring-discard-title" class="breeding-pane m-auto w-11/12 max-w-md bg-white p-0 shadow-xl backdrop:bg-slate-950/60">
+        <form method="dialog">
+            <header class="flex items-center justify-between gap-3 border-b border-slate-200 p-5">
+                <h2 id="monitoring-discard-title" class="text-lg font-bold">Discard local copy?</h2>
+                <button type="submit" value="cancel" class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </header>
+            <p class="p-5 text-sm text-slate-600">This removes the copy stored on this device.</p>
+            <footer class="pf-actions justify-end border-t border-slate-200 p-4">
+                <button type="submit" value="cancel" autofocus class="dash-button">Cancel</button>
+                <button type="submit" value="discard" class="dash-button pf-danger">Discard local copy</button>
+            </footer>
+        </form>
+    </dialog>
     @if($cooperatives->isEmpty())
-        <p class="mb-6 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">Add a cooperative before creating a monitoring report.</p>
+        <p class="dash-card p-4 text-sm text-amber-900">Add a cooperative before creating a monitoring report.</p>
     @endif
 
-    <dialog id="monitoring-modal" aria-labelledby="monitoring-modal-title" class="m-auto max-h-[94vh] w-[98vw] max-w-none overflow-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60">
+    <dialog id="monitoring-modal" aria-labelledby="monitoring-modal-title" class="m-auto max-h-[94vh] w-[98vw] max-w-none overflow-auto breeding-pane rounded-xl bg-white p-0 shadow-xl backdrop:bg-slate-950/60">
         <form method="POST" action="{{ route('ui.monitoring.reports.store', absolute: false) }}" id="monitoring-form">
             @csrf
             <header class="flex items-center justify-between gap-3 border-b p-5">
-                <h2 id="monitoring-modal-title" class="text-xl font-bold text-[#12345a]">Add Monitoring Record</h2>
+                <h2 id="monitoring-modal-title" class="text-lg font-bold">Add Monitoring Record</h2>
                 <button type="button" onclick="closeMonitoringModal()" class="cbed-close-button" aria-label="Close monitoring entry"><span aria-hidden="true">&times;</span></button>
             </header>
             <div class="grid gap-4 px-5 pt-5 sm:grid-cols-3">
@@ -63,18 +71,18 @@
             <div class="space-y-4 p-5">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <p id="monitoring-farmer-animals" role="status" class="text-sm text-slate-600">Select a cooperative and farmer to view live animals.</p>
-                    <button type="button" id="monitoring-add-row" disabled class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-50">
+                    <button type="button" id="monitoring-add-row" disabled class="dash-button">
                         <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Row
                     </button>
                 </div>
-                <p id="monitoring-loading" role="status" class="hidden rounded-lg bg-slate-50 p-3 text-sm text-slate-600"><i class="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true"></i>Loading cooperative animals?</p>
+                <p id="monitoring-loading" role="status" class="hidden rounded-lg bg-slate-50 p-4 text-sm text-slate-600"><i class="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true"></i>Loading cooperative animals&hellip;</p>
                 <p id="monitoring-error" role="alert" class="hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
                     <span id="monitoring-error-message"></span>
                     <button type="button" id="monitoring-retry" class="ml-2 hidden font-semibold underline">Retry</button>
                 </p>
 
-                <div class="overflow-x-auto rounded-lg border border-slate-200" role="region" aria-label="Monitoring entry rows" tabindex="0">
-                    <table class="inventory-data-table w-full min-w-[90rem] table-fixed text-left text-sm">
+                <div class="pf-table-scroll monitoring-entry-scroll rounded-lg border border-slate-200" role="region" aria-label="Monitoring entry rows" tabindex="0">
+                    <table class="pf-table w-full min-w-[90rem] table-fixed text-left text-sm">
                         <colgroup>
                             <col class="w-12">
                             <col class="w-72">
@@ -84,22 +92,22 @@
                             <col class="w-12">
                             <col class="w-64">
                         </colgroup>
-                        <thead class="bg-slate-100 text-xs uppercase text-slate-600">
+                        <thead class="text-xs uppercase tracking-wide">
                             <tr>
                                 @foreach (['No.', 'Animal ID', 'Classification', 'BCS', 'Monitoring Services', 'Remove', 'Remarks'] as $heading)
-                                    <th scope="col" class="px-2 py-3">
+                                    <th scope="col" class="pf-table-heading">
                                         @if ($heading === 'Remove')<span class="sr-only">{{ $heading }}</span>@else{{ $heading }}@endif
                                     </th>
                                 @endforeach
                             </tr>
                         </thead>
-                        <tbody id="monitoring-animal-rows" class="divide-y divide-slate-100"></tbody>
+                        <tbody id="monitoring-animal-rows"></tbody>
                     </table>
                     <p id="monitoring-empty" role="status" class="px-4 py-5 text-center text-sm text-slate-500">Add a row to choose a live animal.</p>
                 </div>
             </div>
             <footer class="flex justify-end gap-2 border-t bg-slate-50 p-4">
-                <button type="button" onclick="closeMonitoringModal()" class="action-secondary">Cancel</button>
+                <button type="button" onclick="closeMonitoringModal()" class="dash-button">Cancel</button>
                 <button type="submit" id="monitoring-submit-button" disabled class="cbed-save-button">Save Report</button>
             </footer>
 
@@ -111,7 +119,7 @@
     <dialog id="monitoring-calf-dialog" x-data="calfDropPage(true)" @open-monitoring-calf.window="openMonitoringCalf($event.detail)" @close="showAdd = false" aria-labelledby="add-calf-title" class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-visible bg-transparent p-0 backdrop:bg-transparent">
         @include('partials.calf-entry-modal')
     </dialog>
-    <dialog id="monitoring-breeding-dialog" x-data="breedingPage(true)" @open-monitoring-breeding.window="openMonitoringMating($event.detail)" @close="monitoringMatingContext = null" aria-labelledby="monitoring-breeding-title" class="shared-mating-modal m-auto max-h-[94vh] w-11/12 max-w-4xl overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60">
+    <dialog id="monitoring-breeding-dialog" x-data="breedingPage(true)" @open-monitoring-breeding.window="openMonitoringMating($event.detail)" @close="monitoringMatingContext = null" aria-labelledby="monitoring-breeding-title" class="shared-mating-modal m-auto max-h-[94vh] w-11/12 max-w-4xl overflow-y-auto breeding-pane rounded-xl bg-white p-0 shadow-xl backdrop:bg-slate-950/60">
         <form @submit.prevent="saveMonitoringMating()">
             <header class="flex items-center justify-between gap-3 border-b p-5">
                 <h2 id="monitoring-breeding-title" class="text-xl font-bold text-slate-900">Mating Record</h2>
@@ -126,7 +134,7 @@
             </div>
             <footer class="flex flex-wrap justify-end gap-2 border-t bg-slate-50 p-4">
                 <button x-show="monitoringMatingContext?.hasService" type="button" @click="finishMonitoringMating(null)" class="mr-auto rounded-lg px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Remove service</button>
-                <button type="button" @click="$root.close()" class="action-secondary">Cancel</button>
+                <button type="button" @click="$root.close()" class="dash-button">Cancel</button>
                 <button type="submit" class="cbed-save-button" x-text="monitoringMatingContext?.hasService ? 'Update Record' : 'Save Record'">Save Record</button>
             </footer>
         </form>
@@ -138,58 +146,60 @@
     @endif
 
     @if(empty($offlineShell))
-    <details @if(request()->hasAny(['view', 'month', 'date'])) open @endif class="group inventory-panel mb-7 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 sm:px-5 [&::-webkit-details-marker]:hidden">
-            <h2 class="text-lg font-bold text-slate-900">Monitoring Calendar</h2>
+    <details @if(request()->hasAny(['view', 'month', 'date'])) open @endif class="group dash-card breeding-directory">
+        <summary class="dash-panel-heading pf-section-heading cursor-pointer list-none rounded-xl hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+            <h2>Monitoring Calendar</h2>
             <span class="flex shrink-0 items-center gap-2 text-sm font-semibold text-slate-700">
                 <span class="group-open:hidden">Show calendar</span>
                 <span class="hidden group-open:inline">Hide calendar</span>
                 <i class="fa-solid fa-chevron-down text-xs group-open:rotate-180" aria-hidden="true"></i>
             </span>
         </summary>
-        <div class="border-y border-slate-200 px-4 py-3 sm:px-5">
-            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="border-t border-slate-200">
+            <div class="pf-section-heading flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <p class="mt-1 text-sm text-slate-500">Browse actual monitoring, breeding, calf, and health service dates. {{ number_format($calendarEvents->count()) }} dated record(s) in 2026.</p>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="pf-actions">
                     <a href="{{ route('ui.monitoring', request()->only(['cooperative_id', 'report_search']) + ['calendar_report' => 'print']) }}"
-                       class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                       class="dash-button">
                         <i class="fa-solid fa-print" aria-hidden="true"></i> Print calendar report
                     </a>
-                    <a href="{{ route('ui.monitoring', ['month' => $previousMonth, 'cooperative_id' => $selectedCooperativeId ?: null, 'report_search' => $reportSearch ?: null, 'report_specification'=>$reportSpecification?:null, 'report_availability'=>$reportAvailability?:null, 'report_status'=>$reportStatus?:null]) }}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></a>
-                    <span class="min-w-36 text-center font-semibold text-slate-800">{{ \Carbon\Carbon::createFromFormat('Y-m', $selectedMonth)->format('F Y') }}</span>
-                    <a href="{{ route('ui.monitoring', ['month' => $nextMonth, 'cooperative_id' => $selectedCooperativeId ?: null, 'report_search' => $reportSearch ?: null, 'report_specification'=>$reportSpecification?:null, 'report_availability'=>$reportAvailability?:null, 'report_status'=>$reportStatus?:null]) }}" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></a>
+                    <div class="flex items-center gap-2">
+                        <a href="{{ route('ui.monitoring', ['month' => $previousMonth, 'cooperative_id' => $selectedCooperativeId ?: null, 'report_search' => $reportSearch ?: null, 'report_specification'=>$reportSpecification?:null, 'report_availability'=>$reportAvailability?:null, 'report_status'=>$reportStatus?:null]) }}" class="dash-button" aria-label="Previous month"><span aria-hidden="true">&#8249;</span></a>
+                        <span class="min-w-36 text-center font-semibold text-slate-800">{{ \Carbon\Carbon::createFromFormat('Y-m', $selectedMonth)->format('F Y') }}</span>
+                        <a href="{{ route('ui.monitoring', ['month' => $nextMonth, 'cooperative_id' => $selectedCooperativeId ?: null, 'report_search' => $reportSearch ?: null, 'report_specification'=>$reportSpecification?:null, 'report_availability'=>$reportAvailability?:null, 'report_status'=>$reportStatus?:null]) }}" class="dash-button" aria-label="Next month"><span aria-hidden="true">&#8250;</span></a>
+                    </div>
                 </div>
             </div>
-            <form method="GET" action="{{ route('ui.monitoring') }}" data-auto-filters class="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+            <form method="GET" action="{{ route('ui.monitoring') }}" data-auto-filters class="pf-toolbar breeding-toolbar">
                 @foreach (request()->only(['year', 'gip_reporting_date', 'table_per_page', 'table_cooperative', 'table_farmer', 'table_animal', 'table_province', 'table_municipality', 'table_barangay', 'table_date_start', 'table_date_end', 'table_search', 'table_service']) as $name => $value)
                     @if (is_scalar($value))<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endif
                 @endforeach
-                <label class="min-w-0 text-xs font-semibold text-slate-600">Calendar view<select name="view" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-normal"><option value="day" @selected($calendarView==='day')>Day View</option><option value="month" @selected($calendarView==='month')>Month View</option><option value="year" @selected($calendarView==='year')>Year View</option></select></label>
-                <label class="min-w-0 text-xs font-semibold text-slate-600">Selected day<input type="date" name="date" min="2026-01-01" max="2026-12-31" value="{{ $selectedDate }}" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-normal"></label>
-                <label class="min-w-0 text-xs font-semibold text-slate-600">Month
-                    <input type="month" name="month" value="{{ $selectedMonth }}" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-normal text-slate-800">
+                <label class="pf-label min-w-0">Calendar view<select name="view" class="pf-input"><option value="day" @selected($calendarView==='day')>Day View</option><option value="month" @selected($calendarView==='month')>Month View</option><option value="year" @selected($calendarView==='year')>Year View</option></select></label>
+                <label class="pf-label min-w-0">Selected day<input type="date" name="date" min="2026-01-01" max="2026-12-31" value="{{ $selectedDate }}" class="pf-input"></label>
+                <label class="pf-label min-w-0">Month
+                    <input type="month" name="month" value="{{ $selectedMonth }}" class="pf-input">
                 </label>
-                <label class="min-w-0 text-xs font-semibold text-slate-600">Cooperative
-                    <select name="cooperative_id" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-normal text-slate-800">
+                <label class="pf-label min-w-0">Cooperative
+                    <select name="cooperative_id" class="pf-input">
                         <option value="">All cooperatives</option>
                         @foreach($cooperatives as $cooperative)
                             <option value="{{ $cooperative->id }}" @selected((string)$cooperative->id === $selectedCooperativeId)>{{ $cooperative->cooperative_name }}</option>
                         @endforeach
                     </select>
                 </label>
-                <label class="min-w-0 text-xs font-semibold text-slate-600">Search cooperative
-                    <input type="search" name="report_search" value="{{ $reportSearch }}" placeholder="Enter a cooperative name" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-normal text-slate-800">
+                <label class="pf-label breeding-search min-w-0">Search cooperative
+                    <input type="search" name="report_search" value="{{ $reportSearch }}" placeholder="Enter a cooperative name" class="pf-input">
                 </label>
-                <label class="min-w-0 text-xs font-semibold text-slate-600">Monitoring specification
-                    <select name="report_specification" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-normal"><option value="">All specifications</option><option value="calf_monitoring" @selected($reportSpecification==='calf_monitoring')>Calf Monitoring</option><option value="breeding" @selected($reportSpecification==='breeding')>Breeding</option><option value="health_nutrition" @selected($reportSpecification==='health_nutrition')>Health &amp; Nutrition</option><option value="other_services" @selected($reportSpecification==='other_services')>Other Services</option></select>
+                <label class="pf-label min-w-0">Monitoring specification
+                    <select name="report_specification" class="pf-input"><option value="">All specifications</option><option value="calf_monitoring" @selected($reportSpecification==='calf_monitoring')>Calf Monitoring</option><option value="breeding" @selected($reportSpecification==='breeding')>Breeding</option><option value="health_nutrition" @selected($reportSpecification==='health_nutrition')>Health &amp; Nutrition</option><option value="other_services" @selected($reportSpecification==='other_services')>Other Services</option></select>
                 </label>
-                <label class="min-w-0 text-xs font-semibold text-slate-600">Availability
-                    <select name="report_availability" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-normal"><option value="">All availability</option><option value="available" @selected($reportAvailability==='available')>Available</option><option value="unavailable" @selected($reportAvailability==='unavailable')>Unavailable</option></select>
+                <label class="pf-label min-w-0">Availability
+                    <select name="report_availability" class="pf-input"><option value="">All availability</option><option value="available" @selected($reportAvailability==='available')>Available</option><option value="unavailable" @selected($reportAvailability==='unavailable')>Unavailable</option></select>
                 </label>
                 <div class="flex items-end gap-2">
-                    <x-reset-filters :href="route('ui.monitoring')" />
+                    <a href="{{ route('ui.monitoring') }}" class="dash-button">Clear Filters</a>
                 </div>
             </form>
         </div>
@@ -202,14 +212,16 @@
         @if($calendarView==='year')
             <div class="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
                 @for($monthNo=1;$monthNo<=12;$monthNo++) @php $monthKey=sprintf('2026-%02d',$monthNo); @endphp
-                    <a href="{{ route('ui.monitoring', $calendarLinkFilters + ['view'=>'month','month'=>$monthKey]) }}" class="rounded-lg border border-slate-200 p-4 hover:bg-slate-50"><b>{{ \Carbon\Carbon::create(2026,$monthNo,1)->format('F') }}</b><span class="float-right text-sm text-slate-500">{{ $calendarEvents->filter(fn($e)=>substr((string)$e->date,0,7)===$monthKey)->count() }} record(s)</span></a>
+                    <a href="{{ route('ui.monitoring', $calendarLinkFilters + ['view'=>'month','month'=>$monthKey]) }}" class="dash-card p-4 hover:bg-slate-50"><b>{{ \Carbon\Carbon::create(2026,$monthNo,1)->format('F') }}</b><span class="float-right text-sm text-slate-500">{{ $calendarEvents->filter(fn($e)=>substr((string)$e->date,0,7)===$monthKey)->count() }} record(s)</span></a>
                 @endfor
             </div>
         @elseif($calendarView==='day' && $selectedDate)
-            <details class="border-t p-4" open><summary class="mb-3 cursor-pointer font-semibold">Individual records · {{ \Carbon\Carbon::parse($selectedDate)->format('F j, Y') }}</summary>
-                @forelse($calendarEventsByDate->get($selectedDate,collect()) as $event)<div class="mb-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm"><b>{{ $event->service }}</b> · {{ $event->animal_id ?? 'Animal ID unavailable' }} @if(!empty($event->bolus_id)) · Bolus {{ $event->bolus_id }} @endif @if(!empty($event->farmer_name)) · {{ $event->farmer_name }} @endif @if(!empty($event->cooperative_name)) · {{ $event->cooperative_name }} @endif</div>@empty<p class="text-sm text-slate-500">No records for this date.</p>@endforelse
+            <details class="border-t border-slate-200 p-5" open><summary class="mb-3 cursor-pointer font-semibold text-[#002366]">Individual records · {{ \Carbon\Carbon::parse($selectedDate)->format('F j, Y') }}</summary>
+                @forelse($calendarEventsByDate->get($selectedDate,collect()) as $event)<div class="dash-card mb-2 p-3 text-sm"><b>{{ $event->service }}</b> · {{ $event->animal_id ?? 'Animal ID unavailable' }} @if(!empty($event->bolus_id)) · Bolus {{ $event->bolus_id }} @endif @if(!empty($event->farmer_name)) · {{ $event->farmer_name }} @endif @if(!empty($event->cooperative_name)) · {{ $event->cooperative_name }} @endif</div>@empty<p class="text-sm text-slate-500">No records for this date.</p>@endforelse
             </details>
         @else
+        <div class="overflow-x-auto" role="region" tabindex="0" aria-label="Monthly monitoring calendar">
+            <div class="min-w-[36rem]">
         <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">
             @foreach(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $weekday)<div class="border-r border-slate-200 px-1 py-3 last:border-r-0">{{ $weekday }}</div>@endforeach
         </div>
@@ -220,7 +232,7 @@
                         <div class="mb-1 text-xs font-semibold text-slate-500">{{ $day }}</div>
                         @php $calendarDate = $selectedMonth.'-'.sprintf('%02d', $day); @endphp
                         @foreach($calendarServicesByDate->get($calendarDate, collect()) as $cooperative => $services)
-                            <a href="{{ route('ui.monitoring', $calendarLinkFilters + ['view'=>'day','date'=>$calendarDate,'month'=>$selectedMonth]) }}" class="mb-1 block break-words rounded-md border border-blue-200 bg-blue-50 p-1.5 text-[10px] leading-snug text-blue-950 hover:bg-blue-100 sm:p-2 sm:text-xs">
+                            <a href="{{ route('ui.monitoring', $calendarLinkFilters + ['view'=>'day','date'=>$calendarDate,'month'=>$selectedMonth]) }}" class="dash-card mb-1 block break-words p-2 text-xs leading-snug text-[#002366] hover:bg-slate-50">
                                 <span class="block font-bold">{{ $cooperative }}</span>
                                 <span>{{ $services->map(fn ($count, $service) => $service.' '.$count)->implode(' · ') }}</span>
                             </a>
@@ -229,34 +241,51 @@
                 </div>
             @endforeach
         </div>
+            </div>
+        </div>
         @if($calendarEvents->isEmpty())
             <p class="border-t border-slate-200 px-5 py-4 text-sm text-slate-500">No 2026 monitoring and service records were found.</p>
         @endif
         @endif
     </details>
 
-    <section id="monitoring-record-table" class="inventory-panel pcc-records-panel scroll-mt-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="font-bold text-slate-800">Animal Monitoring Report Table</h2><p class="mt-1 text-sm text-slate-500">{{ number_format($consolidatedRowsPage->total()) }} animal(s) · {{ $reportYear }}</p></div><div class="flex flex-wrap gap-2"><label class="self-center text-xs font-semibold">Paper size<select id="monitoring-paper-size" onchange="document.documentElement.classList.toggle('paper-a4',this.value==='a4')" class="ml-1 rounded border px-2 py-2"><option value="legal">Legal landscape</option><option value="a4">A4 landscape</option></select></label><a href="{{ route('ui.monitoring', array_merge(request()->query(), ['table_export'=>'xlsx'])) }}" class="rounded-lg bg-emerald-700 px-4 py-2.5 text-center text-sm font-semibold text-white">Export filtered Excel</a><a href="{{ route('ui.monitoring', array_merge(request()->query(), ['table_export'=>'csv'])) }}" class="rounded-lg border border-emerald-700 px-3 py-2.5 text-center text-sm font-semibold text-emerald-800">CSV</a><button type="button" onclick="window.print()" class="rounded-lg bg-[#0b1f3a] px-4 py-2.5 text-sm font-semibold text-white">Print report</button></div></div>
-        <form method="GET" action="{{ route('ui.monitoring').'#monitoring-record-table' }}" data-auto-filters class="grid grid-cols-1 gap-3 border-b p-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section id="monitoring-record-table" class="dash-card breeding-directory scroll-mt-20">
+        <div class="dash-panel-heading pf-section-heading">
+            <div>
+                <h2>Animal Monitoring Report Table</h2>
+                <p class="dash-muted">{{ number_format($consolidatedRowsPage->total()) }} matching animals &middot; {{ $reportYear }}</p>
+            </div>
+            <div class="pf-actions">
+                <label class="pf-label">Paper size
+                    <select id="monitoring-paper-size" onchange="document.documentElement.classList.toggle('paper-a4',this.value==='a4')" class="dash-button">
+                        <option value="legal">Legal landscape</option><option value="a4">A4 landscape</option>
+                    </select>
+                </label>
+                <a href="{{ route('ui.monitoring', array_merge(request()->query(), ['table_export'=>'xlsx'])) }}" class="dash-button"><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Export filtered Excel</a>
+                <a href="{{ route('ui.monitoring', array_merge(request()->query(), ['table_export'=>'csv'])) }}" class="dash-button"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> CSV</a>
+                <button type="button" onclick="window.print()" class="dash-button"><i class="fa-solid fa-print" aria-hidden="true"></i> Print report</button>
+                <a href="{{ route('ui.monitoring').'#monitoring-record-table' }}" class="dash-button">Clear Filters</a>
+            </div>
+        </div>
+        <form method="GET" action="{{ route('ui.monitoring').'#monitoring-record-table' }}" data-auto-filters class="pf-toolbar breeding-toolbar">
             @foreach (request()->only(['view', 'date', 'month', 'cooperative_id', 'report_search', 'report_specification', 'report_availability', 'report_status']) as $name => $value)
                 @if (is_scalar($value))<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endif
             @endforeach
-            <label class="text-xs font-semibold text-slate-600">Monitoring year<input name="year" type="number" min="2000" max="2100" value="{{ $reportYear }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></label>
-            <label class="text-xs font-semibold text-slate-600">GIP reporting date<input name="gip_reporting_date" type="date" value="{{ $gipReportingDate }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></label>
+            <label class="pf-label min-w-0">Monitoring year<input name="year" type="number" min="2000" max="2100" value="{{ $reportYear }}" class="pf-input"></label>
+            <label class="pf-label min-w-0">GIP reporting date<input name="gip_reporting_date" type="date" value="{{ $gipReportingDate }}" class="pf-input"></label>
             <input type="hidden" name="table_per_page" value="{{ $tablePerPage }}">
-            <label class="text-xs font-semibold text-slate-600">Cooperative / Association<select name="table_cooperative" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"><option value="">All cooperatives</option>@foreach($cooperatives as $cooperative)<option value="{{ $cooperative->cooperative_name }}" @selected($tableCooperative===$cooperative->cooperative_name)>{{ $cooperative->cooperative_name }}</option>@endforeach</select></label>
-            <label class="text-xs font-semibold text-slate-600">Farmer<select name="table_farmer" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"><option value="">All farmers</option>@foreach($farmerOptions as $farmer)<option value="{{ $farmer }}" @selected($tableFarmer===$farmer)>{{ $farmer }}</option>@endforeach</select></label>
-            <label class="text-xs font-semibold text-slate-600">Animal ID<input name="table_animal" value="{{ $tableAnimal }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></label>
-            <label class="text-xs font-semibold text-slate-600">Province<input name="table_province" value="{{ $tableProvince }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></label>
-            <label class="text-xs font-semibold text-slate-600">Municipality<input name="table_municipality" value="{{ $tableMunicipality }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></label>
-            <label class="text-xs font-semibold text-slate-600">Barangay<input name="table_barangay" value="{{ $tableBarangay }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></label>
-            <label class="text-xs font-semibold text-slate-600">Monitoring date from<input name="table_date_start" type="date" value="{{ $tableDateStart }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></label>
-            <label class="text-xs font-semibold text-slate-600">Monitoring date to<input name="table_date_end" type="date" value="{{ $tableDateEnd }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></label>
-            <label class="text-xs font-semibold text-slate-600">Search<input name="table_search" value="{{ $tableSearch }}" type="search" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="Farmer, animal or cooperative"></label>
-            <label class="text-xs font-semibold text-slate-600">Service type<select name="table_service" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"><option value="">All services</option>@foreach($categoryLabels as $key=>$label)<option value="{{ $key }}" @selected($tableService===$key)>{{ $label }}</option>@endforeach</select></label>
-            <div class="flex items-end gap-2"><x-reset-filters :href="route('ui.monitoring').'#monitoring-record-table'" /></div>
+            <label class="pf-label min-w-0">Cooperative / Association<select name="table_cooperative" class="pf-input"><option value="">All cooperatives</option>@foreach($cooperatives as $cooperative)<option value="{{ $cooperative->cooperative_name }}" @selected($tableCooperative===$cooperative->cooperative_name)>{{ $cooperative->cooperative_name }}</option>@endforeach</select></label>
+            <label class="pf-label min-w-0">Farmer<select name="table_farmer" class="pf-input"><option value="">All farmers</option>@foreach($farmerOptions as $farmer)<option value="{{ $farmer }}" @selected($tableFarmer===$farmer)>{{ $farmer }}</option>@endforeach</select></label>
+            <label class="pf-label min-w-0">Animal ID<input name="table_animal" value="{{ $tableAnimal }}" class="pf-input"></label>
+            <label class="pf-label min-w-0">Province<input name="table_province" value="{{ $tableProvince }}" class="pf-input"></label>
+            <label class="pf-label min-w-0">Municipality<input name="table_municipality" value="{{ $tableMunicipality }}" class="pf-input"></label>
+            <label class="pf-label min-w-0">Barangay<input name="table_barangay" value="{{ $tableBarangay }}" class="pf-input"></label>
+            <label class="pf-label min-w-0">Monitoring date from<input name="table_date_start" type="date" value="{{ $tableDateStart }}" class="pf-input"></label>
+            <label class="pf-label min-w-0">Monitoring date to<input name="table_date_end" type="date" value="{{ $tableDateEnd }}" class="pf-input"></label>
+            <label class="pf-label breeding-search min-w-0">Search<input name="table_search" value="{{ $tableSearch }}" type="search" class="pf-input" placeholder="Farmer, animal or cooperative"></label>
+            <label class="pf-label min-w-0">Service type<select name="table_service" class="pf-input"><option value="">All services</option>@foreach($categoryLabels as $key=>$label)<option value="{{ $key }}" @selected($tableService===$key)>{{ $label }}</option>@endforeach</select></label>
         </form>
-        <div class="overflow-x-auto print:hidden">
+        <div class="pf-table-scroll monitoring-display-scroll print:hidden" role="region" aria-label="Animal Monitoring report records" tabindex="0">
             @include('partials.monitoring-report-table', [
                 'reportRows' => $consolidatedRowsPage, 'firstRow' => $consolidatedRowsPage->firstItem(),
                 'tbodyId' => 'monitoring-table-rows',
@@ -291,50 +320,13 @@
 @endsection
 
 @push('styles')
+<link rel="stylesheet" href="{{ asset('css/monitoring.css') }}">
 @if(auth()->user()->canManageMonitoring())
     <link rel="manifest" href="/monitoring.webmanifest">
     <link rel="apple-touch-icon" href="/images/monitoring-icon-192.png">
 @endif
 <style>
-.monitoring-page [x-cloak]{display:none!important}
-.shared-calf-modal .form-input,.shared-mating-modal .form-input{width:100%;border:1px solid #cbd5e1;border-radius:.5rem;background:#fff;padding:.625rem .75rem;font-size:.875rem;color:#1e293b;outline:none}
-.shared-calf-modal .form-input:focus,.shared-mating-modal .form-input:focus{border-color:#1d4ed8;box-shadow:0 0 0 2px #dbeafe}
-#animal-exit-dialog .filter-input{width:100%;border:1px solid #cbd5e1;border-radius:.5rem;background:#fff;padding:.625rem .75rem;font-size:.875rem;color:#1e293b}
-.monitoring-page .pcc-mating-hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(circle at 90% 18%,rgba(255,196,56,.25),transparent 19%),linear-gradient(118deg,#082d50 0%,#075785 55%,#0786a5 100%);box-shadow:0 16px 32px rgba(7,62,99,.2)}
-.monitoring-page .pcc-mating-hero::after{content:"";position:absolute;z-index:-1;width:19rem;height:19rem;right:11%;top:-14rem;border:1px solid rgba(255,214,92,.45);border-radius:50%;box-shadow:0 0 0 26px rgba(255,214,92,.08),0 0 0 54px rgba(255,255,255,.045)}
-.monitoring-page .pcc-brand-mark{position:relative;flex:none;width:4.35rem;height:4.35rem;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.34);border-radius:1.35rem;background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(255,255,255,.07));color:#ffd05b;font-size:2rem;box-shadow:0 10px 22px rgba(0,28,52,.2)}
-.monitoring-page .pcc-brand-mark span{position:absolute;right:-.45rem;bottom:-.4rem;display:grid;width:1.65rem;height:1.65rem;place-items:center;border:2px solid #075785;border-radius:999px;background:#ffd05b;color:#12345a;font-size:.75rem}
-.monitoring-page .pcc-program-tag{display:inline-flex;align-items:center;gap:.4rem;margin-top:.7rem;border:1px solid rgba(255,213,91,.35);border-radius:999px;background:rgba(4,37,68,.24);padding:.35rem .7rem;color:#ffe08a;font-size:.7rem;font-weight:700;letter-spacing:.035em}
-.monitoring-page .action-secondary{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:.5rem;padding:.625rem 1rem;font-size:.875rem;font-weight:600}
-.monitoring-page .action-secondary{border:1px solid #cbd5e1;background:#fff;color:#334155}.monitoring-page .action-secondary:hover{background:#f1f5f9}
-.monitoring-page .pcc-mating-hero .action-secondary{border-color:rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;backdrop-filter:blur(8px)}
-.monitoring-page .pcc-mating-hero .action-secondary:hover{background:rgba(255,255,255,.2)}
-.monitoring-page .pcc-stat-card{position:relative;overflow:hidden;border:1px solid #dce6ed;border-top:4px solid #0b5e8b;border-radius:1rem;box-shadow:0 5px 18px rgba(15,45,67,.06);transition:transform .16s ease,box-shadow .16s ease}
-.monitoring-page .pcc-stat-card:hover{transform:translateY(-3px);box-shadow:0 14px 28px rgba(7,62,99,.13)}
-.monitoring-page .pcc-stat-card:nth-child(2){border-top-color:#e87523}.monitoring-page .pcc-stat-card:nth-child(3){border-top-color:#25835b}.monitoring-page .pcc-stat-card:nth-child(4){border-top-color:#0786a5}
-.monitoring-page .pcc-stat-icon{background:linear-gradient(145deg,#082d50,#0b6d9b);color:#fff;border-radius:1rem;box-shadow:0 8px 18px rgba(7,62,99,.2)}
-.monitoring-page .inventory-panel{border-color:#dce6ed;box-shadow:0 7px 24px rgba(15,45,67,.06)}
-.monitoring-page .inventory-panel thead,.monitoring-page .inventory-panel thead th{background:#103c60;color:#fff;font-weight:700}
-.monitoring-page .inventory-panel thead th{border-bottom:3px solid #e8b22f}
-.monitoring-page .inventory-panel tbody tr{transition:background-color .14s ease}.monitoring-page .inventory-panel tbody tr:hover{background:#f0f8fb}
-.monitoring-page .inventory-data-table{border-collapse:separate;border-spacing:0}
-.monitoring-page .inventory-data-table thead th{position:sticky;top:0;z-index:20}
-.monitoring-page .inventory-data-table tbody tr:nth-child(even){background:#f8fafc}.monitoring-page .inventory-data-table tbody tr:hover{background:#f0f8fb}
-.monitoring-page .inventory-data-table tbody td{border-bottom:1px solid #e8edf3;vertical-align:top}
-.monitoring-page .pcc-records-panel{border-color:#dce6ed;box-shadow:0 7px 24px rgba(15,45,67,.06)}
-.monitoring-page .pcc-records-panel>div:first-child{border-bottom-color:#e3ebf0}
-.monitoring-page #animal-monitoring-print{display:none}
-.monitoring-print-header,.monitoring-print-signatures{display:none}
-.monitoring-page .monitoring-report-grid{border-collapse:separate;border-spacing:0;font-size:.875rem;text-align:left}
-.monitoring-page #monitoring-record-table .inventory-table-scroll{max-height:none}
-.monitoring-page #monitoring-record-table .monitoring-report-grid thead,.monitoring-page #monitoring-record-table .monitoring-report-grid thead th{position:static}
-.monitoring-page .monitoring-report-grid thead th{padding:1rem .75rem!important;background:#103c60!important;color:#fff!important;border-color:rgba(255,255,255,.16)!important;border-bottom:1px solid rgba(255,255,255,.18)!important;font-size:.7rem;font-weight:700;text-align:center;text-transform:uppercase;letter-spacing:.045em}
-.monitoring-page .monitoring-report-grid thead tr:first-child th{border-bottom:3px solid #e8b22f!important}
-.monitoring-page .monitoring-report-grid tbody td{padding:1rem .75rem!important;border-right:1px solid #e8edf3;border-bottom:1px solid #e8edf3;color:#334155;text-align:left;vertical-align:top;line-height:1.45}
-.monitoring-page .monitoring-report-grid tbody td:first-child{text-align:center;font-weight:600;color:#64748b}
-.monitoring-page .monitoring-report-grid tbody tr:nth-child(even){background:#f8fafc}
-.monitoring-page .monitoring-report-grid tbody tr:hover{background:#f0f8fb}
-.monitoring-page .monitoring-report-grid tbody tr:last-child td{border-bottom:0}
+.monitoring-page #animal-monitoring-print,.monitoring-print-header,.monitoring-print-signatures{display:none}
 @page{size:legal landscape;margin:7mm}
 @page a4{size:A4 landscape;margin:6mm}
 @media print{
@@ -491,7 +483,7 @@ function renderMonitoringSync({online, locked, enabled, drafts, lastSync, syncin
     document.getElementById('monitoring-offline-strip').classList.toggle('hidden', online);
     const status = document.getElementById('monitoring-connection');
     status.textContent = online ? 'Online' : 'Offline';
-    status.className = online ? 'text-emerald-700' : 'text-amber-800';
+    status.className = online ? 'breeding-badge is-good' : 'breeding-badge is-pending';
     document.getElementById('monitoring-pending-count').textContent = drafts.length;
     const last = document.getElementById('monitoring-last-sync');
     last.textContent = lastSync ? new Date(lastSync).toLocaleString() : 'Never';
@@ -504,7 +496,7 @@ function renderMonitoringSync({online, locked, enabled, drafts, lastSync, syncin
     const list = document.getElementById('monitoring-pending-list');
     list.replaceChildren(...drafts.map(draft => {
         const item = document.createElement('li');
-        item.className = 'flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm';
+        item.className = 'dash-card flex flex-wrap items-center gap-2 px-3 py-2 text-sm';
         const summary = document.createElement('span');
         summary.className = 'grow';
         summary.textContent = draft.cooperative + ' · ' + draft.payload.monitoring_date + ' · ' + draft.payload.rows.length + ' animal(s)';
@@ -513,22 +505,27 @@ function renderMonitoringSync({online, locked, enabled, drafts, lastSync, syncin
             if (draft.reportId) {
                 const report = document.createElement('a');
                 report.href = '/monitoring/reports/' + encodeURIComponent(draft.reportId);
-                report.className = 'font-semibold text-blue-700 underline';
+                report.className = 'dash-button pf-action';
                 report.textContent = 'View synced report';
                 item.append(report);
             }
             const discard = document.createElement('button');
             discard.type = 'button';
-            discard.className = 'font-semibold text-rose-700 underline';
+            discard.className = 'dash-button pf-action text-rose-700';
             discard.textContent = 'Discard local copy';
             discard.addEventListener('click', () => {
-                if (confirm('Discard this local copy?')) monitoringOffline.discardConfirmed(draft);
+                const dialog = document.getElementById('monitoring-discard-dialog');
+                dialog.returnValue = '';
+                dialog.addEventListener('close', () => {
+                    if (dialog.returnValue === 'discard') monitoringOffline.discardConfirmed(draft);
+                }, {once: true});
+                dialog.showModal();
             });
             item.append(discard);
         } else {
             const edit = document.createElement('button');
             edit.type = 'button';
-            edit.className = 'font-semibold text-blue-700 underline disabled:opacity-50';
+            edit.className = 'dash-button pf-action';
             edit.textContent = 'Edit pending report';
             edit.disabled = monitoringOffline?.submitting.has(draft.id);
             edit.addEventListener('click', () => openMonitoringModal(draft));
@@ -662,24 +659,24 @@ function renderMonitoringRow(row, index, position, selected) {
         const allowed = monitoringServiceAllowed(row, key);
         const data = allowed ? row._services?.[key] : null;
         return `<button type="button" id="monitoring-service-${index}-${key}" onclick="openMonitoringService(${index}, '${key}')" ${allowed ? disabled : 'disabled'}
-            class="flex h-11 items-center justify-center rounded-lg border px-2 text-center text-xs font-semibold leading-tight disabled:cursor-default disabled:opacity-50 ${data ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}">${data ? 'View ' : ''}${service.label}</button>
+            class="dash-button monitoring-service-button ${data ? 'is-recorded' : ''}">${data ? 'View ' : ''}${service.label}</button>
             ${data ? `<input type="hidden" name="rows[${index}][monitoring_services][${key}]" value="${escapeMonitoring(JSON.stringify(data))}">` : ''}`;
     }).join('');
 
     return `<tr data-row="${index}" class="align-top">
         <td class="p-2"><span class="flex h-11 items-center tabular-nums text-slate-600">${position + 1}</span><input type="hidden" name="rows[${index}][availability_status]" value="available"></td>
         <td class="p-2">
-            <select id="monitoring-animal-${index}" name="rows[${index}][carabao_id]" required aria-label="Animal ID" onchange="selectMonitoringAnimal(${index}, this.value)" class="h-11 w-full rounded-lg border border-slate-300 bg-white px-2">
+            <select id="monitoring-animal-${index}" name="rows[${index}][carabao_id]" required aria-label="Animal ID" onchange="selectMonitoringAnimal(${index}, this.value)" class="pf-input m-0">
                 <option value="">Select Animal ID</option>${options}
             </select>
             <p class="mt-1 text-xs text-slate-600">${escapeMonitoring(row._farmerName)}</p>
             ${row.has_mating_record ? '<p class="mt-1 text-xs font-semibold text-amber-800">This animal already has a mating record.</p>' : ''}
         </td>
         <td class="p-2"><span class="flex min-h-11 items-center break-words text-slate-700">${escapeMonitoring(row.classification || (row.carabao_id ? 'Unclassified' : '—'))}</span></td>
-        <td class="p-2"><input type="number" min="0" max="10" step="0.01" name="rows[${index}][body_condition_score]" aria-label="Body condition score" value="${escapeMonitoring(row._bcs ?? '')}" class="h-11 w-full rounded-lg border border-slate-300 bg-white px-2 disabled:bg-slate-50" ${disabled}></td>
-        <td class="p-2"><div class="grid grid-cols-4 gap-1.5">${services}</div></td>
-        <td class="p-2"><button type="button" aria-label="Remove row ${position + 1}" onclick="removeMonitoringRow(${index})" class="flex h-11 w-full items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></td>
-        <td class="p-2"><input name="rows[${index}][remarks]" aria-label="Remarks" maxlength="2000" value="${escapeMonitoring(row._remarks || '')}" class="h-11 w-full rounded-lg border border-slate-300 bg-white px-2 disabled:bg-slate-50" ${disabled}></td>
+        <td class="p-2"><input type="number" min="0" max="10" step="0.01" name="rows[${index}][body_condition_score]" aria-label="Body condition score" value="${escapeMonitoring(row._bcs ?? '')}" class="pf-input m-0 disabled:bg-slate-50" ${disabled}></td>
+        <td class="p-2"><div class="grid grid-cols-2 gap-1.5 sm:grid-cols-4">${services}</div></td>
+        <td class="p-2"><button type="button" aria-label="Remove row ${position + 1}" onclick="removeMonitoringRow(${index})" class="dash-button text-rose-700"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></td>
+        <td class="p-2"><input name="rows[${index}][remarks]" aria-label="Remarks" maxlength="2000" value="${escapeMonitoring(row._remarks || '')}" class="pf-input m-0 disabled:bg-slate-50" ${disabled}></td>
     </tr>`;
 }
 

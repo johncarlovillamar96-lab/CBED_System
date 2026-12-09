@@ -8,6 +8,10 @@
     @section('workspaceBodyClass', 'dashboard-workspace')
     @include('partials.breeding-directory-assets')
 @endif
+@if(in_array($module, ['health', 'bcs', 'milk', 'meat', 'manure', 'mtd', 'exits'], true))
+    @section('workspaceBodyClass', 'dashboard-workspace')
+    @include('partials.module-dashboard-assets')
+@endif
 
 @section('content')
 
@@ -20,6 +24,13 @@
     $totalFields = count($columns ?? []) + (($module ?? null) === 'bcs' ? 1 : 0);
 
     $searchValue = request('search', in_array($module, ['health', 'bcs'], true) ? request('q', '') : '');
+    $modernModule = in_array($module, ['health', 'bcs', 'milk', 'meat', 'manure', 'mtd', 'exits'], true);
+    $sortableColumns = match($module) {
+        'health' => ['cooperative_name', 'farmer_name', 'registry_id', 'tag_number', 'breed', 'monitoring_date', 'remarks'],
+        'mtd' => array_values(array_diff($columns, ['actions', 'right_front', 'right_back', 'left_front', 'left_back'])),
+        'exits' => array_values(array_diff($columns, ['actions', 'disposal_province', 'disposal_municipality', 'disposal_barangay'])),
+        default => $modernModule ? $columns : [],
+    };
     $isProduct = in_array($module, ['meat', 'manure'], true);
     $productLabel = ucfirst($module);
     $detailedSearch = $isProduct || in_array($module, ['health', 'bcs', 'fhpr', 'mtd', 'exits'], true);
@@ -64,6 +75,7 @@
         $summaryCards = [
             ['title' => 'MTD Records', 'value' => number_format($mtdSummary->records), 'description' => 'Records matching current filters', 'icon' => 'fa-clipboard-list'],
             ['title' => 'Animals Tested', 'value' => number_format($mtdSummary->animals), 'description' => 'Unique animals linked to test records', 'icon' => 'fa-cow'],
+            ['title' => 'Average Milk Yield', 'value' => $mtdSummary->average_yield === null ? '—' : number_format((float) $mtdSummary->average_yield, 2).' L', 'description' => 'Records with milk yield in liters', 'icon' => 'fa-droplet'],
             ['title' => 'Total Bulk', 'value' => number_format((float) $mtdSummary->bulk, 2).' kg', 'description' => 'Bulk readings recorded in kilograms', 'icon' => 'fa-droplet'],
         ];
     }
@@ -73,13 +85,13 @@
             ['title' => 'Transferred', 'value' => number_format((int) $exitSummary->transfers), 'description' => 'Animals recorded as transferred', 'icon' => 'fa-truck'],
             ['title' => 'Culled', 'value' => number_format((int) $exitSummary->culled), 'description' => 'Animals recorded as culled', 'icon' => 'fa-ban'],
             ['title' => 'Sold', 'value' => number_format((int) $exitSummary->sold), 'description' => 'Animals recorded as sold', 'icon' => 'fa-tag'],
-            ['title' => 'Deaths', 'value' => number_format((int) $exitSummary->deaths), 'description' => 'Animals recorded as dead', 'icon' => 'fa-circle-minus'],
+            ['title' => 'Mortality', 'value' => number_format((int) $exitSummary->deaths), 'description' => 'Animals recorded as dead', 'icon' => 'fa-circle-minus'],
         ];
     }
 @endphp
 
-<div @class(['min-w-0', 'livestock-dashboard private-farmer-workspace breeding-workspace' => $module === 'fhpr',
-    'mating-dashboard management-page bg-slate-50 text-slate-800' => $module !== 'fhpr'])>
+<div @class(['min-w-0', 'module-workspace' => $modernModule, 'livestock-dashboard private-farmer-workspace breeding-workspace' => $modernModule || $module === 'fhpr',
+    'mating-dashboard management-page bg-slate-50 text-slate-800' => !$modernModule && $module !== 'fhpr'])>
 
     {{-- PAGE HEADER --}}
     @if ($module === 'fhpr')
@@ -95,30 +107,30 @@
             </div>
         </header>
     @else
-    <x-admin-page-header :page="$module" :title="$pageTitle" :description="$pageDescription" :section="in_array($module, ['farmers', 'cooperatives'], true) ? 'Workspace' : 'Animal Management'">
-        <a href="{{ route('modules.export', $module) }}" class="action-secondary">
+    <x-dynamic-component :component="$modernModule ? 'breeding-page-header' : 'admin-page-header'" :breadcrumb="$pageTitle" :page="$module" :title="$pageTitle" :description="$pageDescription" :section="in_array($module, ['farmers', 'cooperatives'], true) ? 'Workspace' : 'Animal Management'">
+        <a href="{{ route('modules.export', $module) }}" class="{{ $modernModule ? 'dash-button' : 'action-secondary' }}">
             <i class="fa-solid fa-file-export"></i> {{ in_array($module, ['health', 'fhpr', 'milk', 'bcs', 'meat', 'manure', 'mtd', 'exits'], true) ? 'Export' : 'Export CSV' }}
         </a>
-        @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('{{ $module }}-csv-import').showModal()" aria-haspopup="dialog" class="action-secondary">
+        @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('{{ $module }}-csv-import').showModal()" aria-haspopup="dialog" class="{{ $modernModule ? 'dash-button' : 'action-secondary' }}">
             <i class="fa-solid fa-file-import" aria-hidden="true"></i> Import
         </button>@endif
         @unless($module === 'fhpr')
-            @if(auth()->user()->isAdmin())<a href="{{ route('modules.template', $module) }}" class="{{ in_array($module, ['health', 'milk', 'meat', 'manure', 'mtd', 'exits'], true) ? 'action-secondary' : 'action-primary' }}">
+            @if(auth()->user()->isAdmin())<a href="{{ route('modules.template', $module) }}" class="{{ $modernModule ? 'dash-button' : 'action-primary' }}">
                 <i class="fa-solid fa-download" aria-hidden="true"></i> Download Template
             </a>@endif
         @endunless
         @if($module === 'health')
-            @if(auth()->user()->isAdmin())<button type="button" onclick="openHealthEditor()" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Activity</button>@endif
+            @if(auth()->user()->isAdmin())<button type="button" onclick="openHealthEditor()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Activity</button>@endif
         @elseif($module === 'milk')
-            @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('milk-production-form').showModal()" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Milk Production</button>@endif
+            @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('milk-production-form').showModal()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Milk Production</button>@endif
         @elseif($isProduct)
-            @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('{{ $module }}-production-form').showModal()" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add {{ $productLabel }} Production</button>@endif
+            @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('{{ $module }}-production-form').showModal()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add {{ $productLabel }} Production</button>@endif
         @elseif($module === 'mtd')
-            @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('mtd-entry').showModal()" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus" aria-hidden="true"></i> Bulk Add MTD Records</button>@endif
+            @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('mtd-entry').showModal()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Bulk Add MTD Records</button>@endif
         @elseif($module === 'exits')
-            @if(auth()->user()->isAdmin())<button type="button" x-data @click="$dispatch('exit-record',{mode:'add'})" class="cbed-add-button inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Exit</button>@endif
+            @if(auth()->user()->isAdmin())<button type="button" x-data @click="$dispatch('exit-record',{mode:'add'})" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Exit</button>@endif
         @endif
-    </x-admin-page-header>
+    </x-dynamic-component>
     @endif
 
     {{-- SUCCESS / ERROR MESSAGES --}}
@@ -151,6 +163,81 @@
         </div>
     @endif
 
+    {{-- SUMMARY CARDS --}}
+    @if($modernModule)
+        @php
+            $metrics = match($module) {
+                'health' => [
+                    ['Animals Treated', number_format($healthSummary['animals']), 'Unique animals linked to treatments', 'fa-id-card'],
+                    ['Total Visits', number_format($healthSummary['visits']), 'Filtered health activities', 'fa-calendar-check'],
+                    ['Total Treatments', number_format($healthSummary['treatments']), 'Services recorded during visits', 'fa-kit-medical'],
+                ],
+                'milk', 'meat', 'manure' => $module === 'milk' ? [
+                    ['Total Milk Production', number_format($milkSummary['total_production'], 2).' kg', 'Filtered collection records', 'fa-droplet'],
+                    ['Total Milk Traded', number_format($milkSummary['total_traded'], 2).' kg', 'Filtered collection records', 'fa-truck-ramp-box'],
+                    ['Total Value of Milk Production', '₱'.number_format($milkSummary['total_value'], 2), 'Production × price per kilogram', 'fa-peso-sign'],
+                ] : [
+                    ['Total '.$productLabel.' Production', number_format((float) $productSummary->volume, 2).' kg', 'Filtered production records', 'fa-weight-scale'],
+                    [$productLabel.' from Other Sources', number_format((float) $productSummary->other_volume, 2).' kg', 'Filtered production records', 'fa-truck-ramp-box'],
+                    ['Total Production Value', '₱'.number_format((float) $productSummary->value, 2), 'Recorded production value', 'fa-peso-sign'],
+                ],
+                default => array_map('array_values', $summaryCards),
+            };
+        @endphp
+        <section class="dash-kpis" aria-label="{{ $pageTitle }} summary">
+            @foreach($metrics as [$title, $value, $description, $icon])
+                @php
+                    $hasUnit = str($value)->endsWith([' kg', ' L']);
+                    $number = $hasUnit ? (string) str($value)->beforeLast(' ') : $value;
+                @endphp
+                <article class="dash-card dash-kpi">
+                    <div class="flex items-center justify-between gap-2"><h2>{{ $title }}</h2><i class="fa-solid {{ $icon }}" aria-hidden="true"></i></div>
+                    <p @class(['dash-kpi-value', 'module-kpi-long' => mb_strlen($number) > 8])>
+                        {{ $number }}@if($hasUnit) <span class="dash-kpi-unit">{{ str($value)->afterLast(' ') }}</span>@endif
+                    </p>
+                    <p class="dash-muted">{{ $description }}</p>
+                </article>
+            @endforeach
+        </section>
+    @elseif($module === 'fhpr')
+    <section class="dash-kpis" aria-label="Breeding summary totals">
+        @foreach ($summaryCards as $card)
+            <article class="dash-card dash-kpi">
+                <div class="flex items-center justify-between gap-2"><h2>{{ $card['title'] }}</h2><i class="fa-solid {{ $card['icon'] }}" aria-hidden="true"></i></div>
+                <p class="dash-kpi-value">{{ $card['value'] }}</p>
+                <p class="dash-muted">{{ $card['description'] }}</p>
+            </article>
+        @endforeach
+    </section>
+    @else
+    <div class="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        @foreach($summaryCards as $card)
+            <div class="pcc-stat-card rounded-xl bg-white p-5">
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <p class="text-sm text-slate-500">{{ $card['title'] }}</p>
+                        <p class="mt-2 text-3xl font-bold">{{ $card['value'] }}</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ $card['description'] }}</p>
+                    </div>
+                    <div class="pcc-stat-icon flex h-12 w-12 items-center justify-center rounded-xl">
+                        <i class="fa-solid {{ $card['icon'] }} text-xl"></i>
+                    </div>
+                </div>
+            </div>
+        @endforeach
+    </div>
+    @endif
+
+    @if($modernModule)
+        <div class="mb-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
+            @foreach($moduleCharts as [$title, $values, $type, $unit])
+                @include('partials.module-chart', compact('title', 'values', 'type', 'unit'))
+            @endforeach
+        </div>
+    @endif
+    @if($module === 'milk' || $isProduct)
+        <details class="dash-card dash-panel">
+            <summary>Annual and quarterly production totals</summary>
     @if($module === 'milk')
         <section class="mb-6">
             <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -222,93 +309,27 @@
         </section>
     @endif
 
-    {{-- SUMMARY CARDS --}}
-    @if($module === 'health')
-        <div class="mb-5 grid gap-4 sm:grid-cols-3">
-            @foreach([
-                ['Animals Monitored', $healthSummary['animals'], 'fa-id-card'],
-                ['Total Visits', $healthSummary['visits'], 'fa-calendar-check'],
-                ['Total Treatments', $healthSummary['treatments'], 'fa-kit-medical'],
-            ] as [$title, $value, $icon])
-                <div class="pcc-stat-card flex items-center justify-between gap-3 rounded-xl bg-white p-5">
-                    <div><p class="text-sm font-medium text-slate-600">{{ $title }}</p><p class="mt-2 text-3xl font-bold tabular-nums">{{ number_format($value) }}</p></div>
-                    <div class="pcc-stat-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><i class="fa-solid {{ $icon }}"></i></div>
-                </div>
-            @endforeach
-        </div>
-        <section class="pcc-records-panel mb-7 rounded-xl border border-slate-200 bg-white p-5" aria-labelledby="health-service-summary">
-            <h2 id="health-service-summary" class="mb-4 font-semibold text-slate-900">Service Counts</h2>
-            <dl class="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
-                @foreach($healthSummary['services'] as $service => $count)
-                    @continue($service === 'Artificial Insemination' && $count === 0)
-                    <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                        <dt class="text-sm text-slate-600">{{ $service === 'Vitamins Services' ? 'Vitamins / Mineral Supplements' : $service }}</dt>
-                        <dd class="mt-1 text-xl font-bold tabular-nums text-slate-900">{{ number_format($count) }}</dd>
-                    </div>
-                @endforeach
-            </dl>
-        </section>
-    @elseif(in_array($module, ['milk', 'meat', 'manure'], true))
-    <div class="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        @foreach($module === 'milk' ? [
-            ['Total Milk Production', number_format($milkSummary['total_production'], 2).' kg', 'Filtered collection records', 'fa-droplet'],
-            ['Total Milk Traded', number_format($milkSummary['total_traded'], 2).' kg', 'Filtered collection records', 'fa-truck-ramp-box'],
-            ['Total Value of Milk Production', '₱'.number_format($milkSummary['total_value'], 2), 'Production × price per kilogram', 'fa-peso-sign'],
-        ] : [
-            ['Total '.$productLabel.' Production', number_format((float) $productSummary->volume, 2).' kg', 'Filtered production records', 'fa-weight-scale'],
-            [$productLabel.' from Other Sources', number_format((float) $productSummary->other_volume, 2).' kg', 'Filtered production records', 'fa-truck-ramp-box'],
-            ['Total Production Value', '₱'.number_format((float) $productSummary->value, 2), 'Recorded production value', 'fa-peso-sign'],
-        ] as [$title, $value, $description, $icon])
-            <div class="pcc-stat-card rounded-xl bg-white p-5">
-                <div class="flex items-center justify-between gap-3">
-                    <div><p class="text-sm text-slate-500">{{ $title }}</p><p class="mt-2 text-2xl font-bold">{{ $value }}</p><p class="mt-1 text-xs text-slate-500">{{ $description }}</p></div>
-                    <div class="pcc-stat-icon flex h-12 w-12 items-center justify-center rounded-xl"><i class="fa-solid {{ $icon }} text-xl"></i></div>
-                </div>
-            </div>
-        @endforeach
-    </div>
-    @elseif($module === 'fhpr')
-    <section class="dash-kpis" aria-label="Breeding summary totals">
-        @foreach ($summaryCards as $card)
-            <article class="dash-card dash-kpi">
-                <div class="flex items-center justify-between gap-2"><h2>{{ $card['title'] }}</h2><i class="fa-solid {{ $card['icon'] }}" aria-hidden="true"></i></div>
-                <p class="dash-kpi-value">{{ $card['value'] }}</p>
-                <p class="dash-muted">{{ $card['description'] }}</p>
-            </article>
-        @endforeach
-    </section>
-    @else
-    <div class="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 {{ $module === 'exits' ? 'xl:grid-cols-5' : 'xl:grid-cols-4' }}">
-        @foreach($summaryCards as $card)
-            <div class="pcc-stat-card rounded-xl bg-white p-5">
-                <div class="flex items-center justify-between gap-3">
-                    <div>
-                        <p class="text-sm text-slate-500">{{ $card['title'] }}</p>
-                        <p class="mt-2 text-3xl font-bold">{{ $card['value'] }}</p>
-                        <p class="mt-1 text-xs text-slate-500">{{ $card['description'] }}</p>
-                    </div>
-                    <div class="pcc-stat-icon flex h-12 w-12 items-center justify-center rounded-xl">
-                        <i class="fa-solid {{ $card['icon'] }} text-xl"></i>
-                    </div>
-                </div>
-            </div>
-        @endforeach
-    </div>
+        </details>
     @endif
 
     {{-- RECORDS TABLE --}}
     <section @if(in_array($module, ['health', 'bcs', 'milk'], true)) id="{{ $module }}-records-panel" data-async-records-panel @elseif($module === 'fhpr') id="fhpr-records" @endif
-        @class(['dash-card breeding-directory breeding-table-anchor' => $module === 'fhpr',
-            'pcc-records-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm' => $module !== 'fhpr'])>
+        @class(['dash-card breeding-directory breeding-table-anchor' => $modernModule || $module === 'fhpr',
+            'pcc-records-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm' => !$modernModule && $module !== 'fhpr'])>
 
-        <div class="{{ $module === 'fhpr' ? 'dash-panel-heading pf-section-heading' : 'flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between' }}">
+        <div class="{{ ($modernModule || $module === 'fhpr') ? 'dash-panel-heading pf-section-heading' : 'flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between' }}">
             <div>
-                <h2 class="text-lg font-bold text-[#12345a]">{{ $module === 'milk' ? 'Milk Production Records' : $pageTitle.' Records' }}</h2>
-                @unless(in_array($module, ['health', 'meat', 'manure', 'mtd', 'exits'], true))
+                <h2 @unless($modernModule || $module === 'fhpr') class="text-lg font-bold text-[#12345a]" @endunless>{{ $module === 'milk' ? 'Milk Production Records' : $pageTitle.' Records' }}</h2>
+                @if($modernModule)
+                    <p class="dash-muted" role="status">{{ number_format($totalRecords) }} matching records</p>
+                @elseif(!in_array($module, ['health', 'meat', 'manure', 'mtd', 'exits'], true))
                     <p class="mt-1 text-sm text-slate-500">{{ match($module) { 'fhpr' => 'View and search breeding summary records for female animals with a recorded classification.', 'milk' => 'Search and filter milk collection records.', default => 'View, search, import, and manage your records.' } }}</p>
-                @endunless
+                @endif
             </div>
-            <div class="flex gap-2">
+            <div class="{{ $modernModule || $module === 'fhpr' ? 'pf-actions' : 'flex gap-2' }}">
+                @if($modernModule)
+                    <a href="{{ url()->current() }}" class="dash-button">Clear Filters</a>
+                @else
                 <span class="{{ $module === 'fhpr' ? 'dash-muted self-center' : 'rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold' }}">
                     @if($module === 'fhpr')<strong class="breeding-count">{{ number_format($totalRecords) }}</strong> matching records
                     @else {{ number_format($totalRecords) }} records @endif
@@ -318,19 +339,20 @@
                 @elseif(!$detailedSearch && ($searchValue !== '' || ($module === 'milk' && collect($milkFilters)->contains(fn($value)=>$value!==''))))
                     <x-reset-filters :href="url()->current()" />
                 @endif
+                @endif
             </div>
         </div>
 
         {{-- SEARCH --}}
         <form method="GET" action="{{ url()->current() }}{{ $module === 'fhpr' ? '#fhpr-records' : '' }}" data-auto-filters
-              class="{{ $module === 'fhpr' ? 'pf-toolbar breeding-toolbar' : 'grid grid-cols-1 gap-3 border-b bg-slate-50 p-5 sm:grid-cols-2 '.($detailedSearch ? 'xl:grid-cols-8' : 'xl:grid-cols-6') }}">
-            @if(in_array($module, ['health', 'fhpr'], true))
+              class="{{ ($modernModule || $module === 'fhpr') ? 'pf-toolbar breeding-toolbar' : 'grid grid-cols-1 gap-3 border-b bg-slate-50 p-5 sm:grid-cols-2 '.($detailedSearch ? 'xl:grid-cols-8' : 'xl:grid-cols-6') }}">
+            @if($modernModule || $module === 'fhpr')
                 <input type="hidden" name="per_page" value="{{ $rows->perPage() }}">
             @endif
             @if($module === 'fhpr' && $fhprSort !== '')
                 <input type="hidden" name="sort" value="{{ $fhprSort }}"><input type="hidden" name="direction" value="{{ $fhprDirection }}">
             @endif
-            <div class="{{ $module === 'fhpr' ? 'breeding-search' : 'sm:col-span-2 '.($detailedSearch ? 'xl:col-span-2' : 'xl:col-span-4') }}">
+            <div class="{{ ($modernModule || $module === 'fhpr') ? 'breeding-search min-w-0' : 'sm:col-span-2 '.($detailedSearch ? 'xl:col-span-2' : 'xl:col-span-4') }}">
                 <label for="search" class="filter-label">{{ $detailedSearch && $module !== 'fhpr' ? 'Search Records' : 'Search' }}</label>
                 <input id="search" type="search" name="search" value="{{ $searchValue }}"
                        class="filter-input" placeholder="{{ match($module) { 'health' => 'Farmer, registry number, tag, or service', 'bcs', 'mtd' => 'Farmer, cooperative, animal ID, or tag', 'fhpr' => 'Animal, farmer, bull ID/name, technician', 'exits' => 'Farmer, animal, or exit reason', 'milk' => 'Cooperative or farmer name...', 'meat', 'manure' => 'Cooperative name or code', default => 'Search records...' } }}">
@@ -503,19 +525,39 @@
                 </div>
                 <noscript><button type="submit" class="dash-button">Apply Filters</button></noscript>
             @endif
-            @if($module !== 'fhpr' && $module !== 'milk' && ($searchValue !== '' || ($module === 'health' && array_filter($healthFilters)) || ($module === 'bcs' && array_filter($bcsFilters, fn ($value) => $value !== null)) || ($isProduct && array_filter($productFilters)) || (in_array($module, ['mtd', 'exits'], true) && array_filter($filters))))
+            @if(!$modernModule && $module !== 'fhpr' && $module !== 'milk' && ($searchValue !== '' || request()->filled(['month']) || request()->filled(['year']) || request()->filled(['quarter']) || ($module === 'health' && array_filter($healthFilters)) || ($module === 'bcs' && array_filter($bcsFilters, fn ($value) => $value !== null)) || ($isProduct && array_filter($productFilters)) || (in_array($module, ['mtd', 'exits'], true) && array_filter($filters))))
                 <div class="flex items-end gap-2 xl:col-span-2">
                     <x-reset-filters :href="url()->current()" />
                 </div>
             @endif
+            @if($modernModule)
+                @include('partials.module-period-filters', ['hasYearAndQuarter' => $isProduct || $module === 'milk'])
+                <div class="module-mobile-sort">
+                    <label class="filter-label" for="module-sort">Sort by</label>
+                    <select class="filter-input" name="sort" id="module-sort">
+                        <option value="">Default order</option>
+                        @foreach($sortableColumns as $field)
+                            <option value="{{ $field }}" @selected(request('sort') === $field)>{{ $field === 'cooperative_name_display' ? 'Cooperative Name' : str($field)->headline() }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="module-mobile-sort">
+                    <label class="filter-label" for="module-sort-direction">Sort direction</label>
+                    <select class="filter-input" name="direction" id="module-sort-direction">
+                        <option value="desc" @selected(request('direction') !== 'asc')>Descending</option>
+                        <option value="asc" @selected(request('direction') === 'asc')>Ascending</option>
+                    </select>
+                </div>
+                <noscript><button type="submit" class="action-secondary">Apply filters</button></noscript>
+            @endif
         </form>
 
         {{-- TABLE --}}
-        <div class="overflow-x-auto {{ $module === 'fhpr' ? 'pf-table-scroll fhpr-table-scroll' : '' }}" @if($module === 'fhpr') tabindex="0" role="region" aria-label="Breeding Summary table with frozen animal details" @endif>
-            <table @unless($isPaginator) data-table-pagination @endunless @if($module === 'fhpr') data-mobile-table-disabled @endif class="w-full min-w-max text-left text-sm {{ $module === 'fhpr' ? 'pf-table fhpr-data-table' : '' }}">
-                <thead class="bg-slate-100 text-xs uppercase text-slate-600">
+        <div class="overflow-x-auto {{ $modernModule ? 'pf-table-scroll' : '' }} {{ $module === 'fhpr' ? 'pf-table-scroll fhpr-table-scroll' : '' }}" @if($modernModule) tabindex="0" role="region" aria-label="{{ $pageTitle }} records" @elseif($module === 'fhpr') tabindex="0" role="region" aria-label="Breeding Summary table with frozen animal details" @endif>
+            <table @unless($isPaginator) data-table-pagination @endunless @if($module === 'fhpr') data-mobile-table-disabled @endif class="w-full min-w-max text-left text-sm {{ $modernModule ? 'pf-table' : '' }} {{ $module === 'fhpr' ? 'pf-table fhpr-data-table' : '' }}">
+                <thead class="{{ $modernModule ? 'text-xs uppercase tracking-wide' : 'bg-slate-100 text-xs uppercase text-slate-600' }}">
                     <tr>
-                        <th scope="col" class="{{ $module === 'fhpr' ? 'pf-table-heading' : 'th whitespace-nowrap' }}">No.</th>
+                        <th scope="col" class="{{ ($modernModule || $module === 'fhpr') ? 'pf-table-heading' : 'th whitespace-nowrap' }}">No.</th>
                         @foreach($columns as $column)
                             @php
                                 $columnKey = is_array($column)
@@ -591,17 +633,20 @@
                                     ]);
                                 @endphp
                                 <x-private-farmer-sort :field="$columnKey" :sort="$fhprSort" :direction="$fhprDirection" :href="$sortUrl.'#fhpr-records'">{{ $columnLabel }}</x-private-farmer-sort>
+                            @elseif(in_array($columnKey, $sortableColumns, true))
+                                <x-private-farmer-sort :field="$columnKey" :sort="request('sort')" :direction="request('direction')"
+                                    :href="request()->fullUrlWithQuery(['sort' => $columnKey, 'direction' => request('sort') === $columnKey && request('direction') === 'asc' ? 'desc' : 'asc', 'page' => null])">{{ $columnLabel }}</x-private-farmer-sort>
                             @else
-                                <th class="th whitespace-nowrap">{{ $columnLabel }}</th>
+                                <th scope="col" class="{{ $modernModule ? 'pf-table-heading' : 'th whitespace-nowrap' }}">{{ $columnLabel }}</th>
                             @endif
                         @endforeach
                     </tr>
                 </thead>
 
-                <tbody class="divide-y divide-slate-100">
+                <tbody @unless($modernModule) class="divide-y divide-slate-100" @endunless>
                     @forelse($rows as $row)
-                        <tr class="hover:bg-blue-50/50">
-                            <td class="td text-slate-500">
+                        <tr @unless($modernModule) class="hover:bg-blue-50/50" @endunless>
+                            <td class="{{ $modernModule ? 'px-4 py-3' : 'td' }} text-slate-500">
                                 {{ method_exists($rows, 'firstItem') ? $rows->firstItem() + $loop->index : $loop->iteration }}
                             </td>
 
@@ -735,11 +780,11 @@
                                             @endforeach
                                         @endif
                                     @elseif($module === 'health' && $columnKey === 'actions')
-                                        <div class="flex items-center gap-1">
-                                            <button type="button" class="cbed-record-action cbed-record-action--view" onclick="openHealthEditor({{ $row->id }},true)" aria-label="View health record" title="View details"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
-                                            @if(auth()->user()->isAdmin())<button type="button" class="cbed-record-action cbed-record-action--edit" onclick="openHealthEditor({{ $row->id }})" aria-label="Edit health record" title="Edit health record"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>@endif
-                                            @if(auth()->user()->isAdmin())<button type="button" class="cbed-record-action cbed-record-action--delete" onclick="deleteHealthActivity({{ $row->id }})" aria-label="Delete health record" title="Delete health record"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>@endif
-                                        </div>
+                                        <x-module-row-actions>
+                                            <button type="button" class="cbed-record-action cbed-record-action--view" data-action="view" onclick="openHealthEditor({{ $row->id }},true)" aria-label="View health record" title="View details"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+                                            @if(auth()->user()->isAdmin())<button type="button" class="cbed-record-action cbed-record-action--edit" data-action="edit" onclick="openHealthEditor({{ $row->id }})" aria-label="Edit health record" title="Edit health record"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>@endif
+                                            @if(auth()->user()->isAdmin())<button type="button" class="cbed-record-action cbed-record-action--delete" data-action="delete" onclick="deleteHealthActivity({{ $row->id }})" aria-label="Delete health record" title="Delete health record"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>@endif
+                                        </x-module-row-actions>
                                     @elseif($module === 'health' && $columnKey === 'remarks')
                                         @php
                                             $serviceRemarks = array_filter(array_column($row->services, 'remarks'), fn ($remark) => $remark !== '');
@@ -765,21 +810,24 @@
                                     @elseif($module === 'mtd' && $columnKey === 'remarks')
                                         <span class="whitespace-pre-wrap break-words">{{ $value !== null && $value !== '' ? $value : '—' }}</span>
                                     @elseif($module === 'mtd' && $columnKey === 'actions')
-                                        <div class="flex items-center gap-1" x-data="{ record: @js(array_intersect_key((array) $row, array_flip([...$columns, 'id', 'missing_teats', 'milk_yield_liters']))) }">
-                                            <button type="button" @click="$dispatch('mtd-record',{mode:'view',record})" class="cbed-record-action cbed-record-action--view" title="View details" aria-label="View MTD record"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
-                                            @if(auth()->user()->isAdmin())<button type="button" @click="$dispatch('mtd-record',{mode:'edit',record})" class="cbed-record-action cbed-record-action--edit" title="Edit record" aria-label="Edit MTD record"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>@endif
-                                            @if(auth()->user()->isAdmin())<button type="button" @click="$dispatch('mtd-record',{mode:'delete',record})" class="cbed-record-action cbed-record-action--delete" title="Delete record" aria-label="Delete MTD record"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>@endif
-                                        </div>
+                                        @php
+                                            $mtdActionRecord = array_intersect_key((array) $row, array_flip([...$columns, 'id', 'missing_teats', 'milk_yield_liters']));
+                                        @endphp
+                                        <x-module-row-actions :x-data="'{ record: '.\Illuminate\Support\Js::from($mtdActionRecord)->toHtml().' }'">
+                                            <button type="button" @click="$dispatch('mtd-record',{mode:'view',record})" class="cbed-record-action cbed-record-action--view" data-action="view" title="View details" aria-label="View MTD record"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+                                            @if(auth()->user()->isAdmin())<button type="button" @click="$dispatch('mtd-record',{mode:'edit',record})" class="cbed-record-action cbed-record-action--edit" data-action="edit" title="Edit record" aria-label="Edit MTD record"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>@endif
+                                            @if(auth()->user()->isAdmin())<button type="button" @click="$dispatch('mtd-record',{mode:'delete',record})" class="cbed-record-action cbed-record-action--delete" data-action="delete" title="Delete record" aria-label="Delete MTD record"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>@endif
+                                        </x-module-row-actions>
                                     @elseif($module === 'exits' && $columnKey === 'exit_date')
                                         {{ $value ? \Illuminate\Support\Carbon::parse($value)->format('d-M-y') : '—' }}
                                     @elseif($module === 'exits' && $columnKey === 'actions')
-                                        <div class="flex items-center gap-1" x-data="{ record: @js($row) }">
-                                            <button type="button" @click="$dispatch('exit-record',{mode:'view',record})" class="cbed-record-action cbed-record-action--view" title="View details" aria-label="View exit record"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+                                        <x-module-row-actions :editable="auth()->user()->isAdmin() && (bool) $row->record_id" :x-data="'{ record: '.\Illuminate\Support\Js::from($row)->toHtml().' }'">
+                                            <button type="button" @click="$dispatch('exit-record',{mode:'view',record})" class="cbed-record-action cbed-record-action--view" data-action="view" title="View details" aria-label="View exit record"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
                                             @if($row->record_id)
-                                                @if(auth()->user()->isAdmin())<button type="button" @click="$dispatch('exit-record',{mode:'edit',record})" class="cbed-record-action cbed-record-action--edit" title="Edit record" aria-label="Edit exit record"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>@endif
-                                                @if(auth()->user()->isAdmin())<button type="button" @click="$dispatch('exit-record',{mode:'delete',record})" class="cbed-record-action cbed-record-action--delete" title="Delete record" aria-label="Delete exit record"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>@endif
+                                                @if(auth()->user()->isAdmin())<button type="button" @click="$dispatch('exit-record',{mode:'edit',record})" class="cbed-record-action cbed-record-action--edit" data-action="edit" title="Edit record" aria-label="Edit exit record"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>@endif
+                                                @if(auth()->user()->isAdmin())<button type="button" @click="$dispatch('exit-record',{mode:'delete',record})" class="cbed-record-action cbed-record-action--delete" data-action="delete" title="Delete record" aria-label="Delete exit record"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>@endif
                                             @endif
-                                        </div>
+                                        </x-module-row-actions>
                                     @elseif(is_null($value) || $value === '')
                                         <span class="text-slate-400">—</span>
                                     @elseif(is_bool($value))
@@ -809,7 +857,6 @@
             @include('partials.server-table-pagination', [
                 'paginator' => $rows,
                 'isAsyncPager' => in_array($module, ['health', 'bcs', 'milk'], true),
-                'filterParams' => $module === 'health' ? array_filter($healthFilters + ['search' => $searchValue]) : null,
                 'unfilteredTotal' => $module === 'health' ? $healthSummary['activities'] : null,
             ])
         @endif
@@ -819,7 +866,7 @@
     </section>
 
         <dialog id="{{ $module }}-csv-import" aria-labelledby="{{ $module }}-import-title"
-                @class(['m-auto w-11/12 max-w-lg bg-white p-0', 'pf-dialog breeding-pane' => $module === 'fhpr', 'rounded-2xl shadow-2xl backdrop:bg-slate-950/60' => $module !== 'fhpr'])>
+                @class(['m-auto w-11/12 max-w-lg bg-white p-0', 'pf-dialog breeding-pane' => $module === 'fhpr' || $modernModule, 'rounded-xl shadow-xl backdrop:bg-slate-950/60' => $modernModule, 'rounded-2xl shadow-2xl backdrop:bg-slate-950/60' => !$modernModule && $module !== 'fhpr'])>
             <form method="post" action="{{ route('modules.import', $module) }}" enctype="multipart/form-data">
                 @csrf
                 <div class="space-y-4 p-5">
@@ -831,13 +878,13 @@
                     <label class="block text-sm font-semibold">CSV file<input type="file" name="file" accept=".csv,.txt" required class="mt-1 block w-full rounded-lg border border-slate-300 text-sm file:mr-3 file:border-0 file:bg-slate-100 file:px-3 file:py-2"></label>
                 </div>
                 <footer class="flex justify-end gap-2 border-t bg-slate-50 p-4">
-                    <button type="button" onclick="this.closest('dialog').close()" class="action-secondary">Cancel</button>
-                    <button type="submit" class="action-primary">Import</button>
+                    <button type="button" onclick="this.closest('dialog').close()" class="{{ $modernModule ? 'dash-button' : 'action-secondary' }}">Cancel</button>
+                    <button type="submit" class="{{ $modernModule ? 'dash-button pf-primary' : 'action-primary' }}">Import</button>
                 </footer>
             </form>
         </dialog>
     @if($module === 'milk')
-        <dialog id="milk-production-form" aria-labelledby="milk-production-title" class="m-auto max-h-[92vh] w-11/12 max-w-4xl overflow-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60"
+        <dialog id="milk-production-form" aria-labelledby="milk-production-title" class="m-auto max-h-[92vh] w-11/12 max-w-4xl overflow-auto breeding-pane rounded-xl bg-white p-0 shadow-xl backdrop:bg-slate-950/60"
             x-data="milkProductionEntry(@js($milkCooperatives), @js($milkFarmers), @js($milkAnimals), @js((string) old('cooperative_id', '')), @js((string) old('farmer_id', '')), @js((string) old('carabao_id', '')), @js(old('number_of_cows', '')))"
             @if($errors->milkProduction->any()) x-init="$el.showModal()" @endif>
             <form method="post" action="{{ route('milk.production.store') }}">
@@ -886,13 +933,13 @@
                     <label class="text-sm font-semibold">Milk Traded (kg)<input type="number" name="milk_traded" min="0" step="0.01" value="{{ old('milk_traded') }}" required class="filter-input mt-1"></label>
                 </div>
                 <footer class="flex justify-end gap-2 border-t bg-slate-50 p-4">
-                    <button type="button" onclick="this.closest('dialog').close()" class="action-secondary">Cancel</button>
+                    <button type="button" onclick="this.closest('dialog').close()" class="dash-button">Cancel</button>
                     <button type="submit" :disabled="!cooperative || !farmer" class="cbed-save-button">Save Record</button>
                 </footer>
             </form>
         </dialog>
     @elseif($isProduct)
-        <dialog id="{{ $module }}-production-form" aria-labelledby="product-production-title" class="m-auto max-h-[92vh] w-11/12 max-w-4xl overflow-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60" @if($errors->productProduction->any()) x-data x-init="$el.showModal()" @endif>
+        <dialog id="{{ $module }}-production-form" aria-labelledby="product-production-title" class="m-auto max-h-[92vh] w-11/12 max-w-4xl overflow-auto breeding-pane rounded-xl bg-white p-0 shadow-xl backdrop:bg-slate-950/60" @if($errors->productProduction->any()) x-data x-init="$el.showModal()" @endif>
             <form method="post" action="{{ route($module.'.production.store') }}">
                 @csrf
                 <header class="flex items-center justify-between gap-3 border-b p-5">
@@ -909,7 +956,7 @@
                     <label class="text-sm font-semibold">Farm Gate Price per kg (₱)<input type="number" name="price_per_kg" value="{{ old('price_per_kg') }}" min="0" step="0.01" class="filter-input mt-1"></label>
                     <label class="text-sm font-semibold">Production Value (₱)<input type="number" name="value_php" value="{{ old('value_php') }}" min="0" step="0.01" class="filter-input mt-1"></label>
                 </div>
-                <footer class="flex justify-end gap-2 border-t bg-slate-50 p-4"><button type="button" onclick="this.closest('dialog').close()" class="action-secondary">Cancel</button><button type="submit" class="cbed-save-button">Save Record</button></footer>
+                <footer class="flex justify-end gap-2 border-t bg-slate-50 p-4"><button type="button" onclick="this.closest('dialog').close()" class="dash-button">Cancel</button><button type="submit" class="cbed-save-button">Save Record</button></footer>
             </form>
         </dialog>
     @elseif($module === 'health')
@@ -1130,6 +1177,13 @@ if(recordsPanel){
             if(request.signal.aborted)return;
             const page=new DOMParser().parseFromString(html,'text/html').getElementById(recordsPanel.id);
             if(!page)throw new Error('Could not load records.');
+            const filters = recordsPanel.querySelector('form[data-auto-filters]');
+            const replacementFilters = page.querySelector('form[data-auto-filters]');
+            if (filters && replacementFilters) {
+                const size = filters.elements.namedItem('per_page');
+                if (size) size.value = replacementFilters.elements.namedItem('per_page').value;
+                replacementFilters.replaceWith(filters);
+            }
             recordsPanel.replaceChildren(...page.childNodes);
             (recordsPanel.querySelector(focusSelector)
                 || recordsPanel.querySelector('[data-async-page-jump], [data-async-page-status]'))?.focus({preventScroll:true});

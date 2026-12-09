@@ -93,7 +93,9 @@ Route::get('/mating', [MonitoringReportController::class, 'matingPage'])->middle
 Route::view('/calves', 'calf-drop')->middleware(['auth', 'workspace'])->name('ui.calves');
 Route::get('/calves/history', function () {
     $history = resource_path('data/calf-drop-history.json');
-    abort_unless(is_file($history), 404);
+    if (! is_file($history)) {
+        return response()->json(['available' => false], 200, ['Cache-Control' => 'private, no-store']);
+    }
 
     return response()->file($history, [
         'Content-Type' => 'application/json; charset=UTF-8',
@@ -109,7 +111,7 @@ Route::middleware(['auth', 'workspace'])->get('/admin/calf-transfer-api', [Anima
 Route::view('/mapping', 'mapping')->middleware(['auth', 'workspace'])->name('ui.mapping');
 Route::view('/carabao-inventory', 'carabao-inventory')->middleware(['auth', 'workspace'])->name('admin.carabao-inventory');
 Route::permanentRedirect('/admin/carabao-inventory', '/carabao-inventory')->middleware(['auth', 'workspace']);
-Route::view('/admin/semen-bulls', 'semen-bull')->middleware(['auth', 'workspace'])->name('admin.semen-bulls');
+Route::get('/admin/semen-bulls', [\App\Http\Controllers\SemenBullAnalyticsController::class, 'show'])->middleware(['auth', 'workspace'])->name('admin.semen-bulls');
 Route::middleware(['auth', 'workspace'])->get('/fhpr', [ModuleController::class, 'index'])->defaults('module', 'fhpr')->name('ui.fhpr');
 Route::middleware(['auth', 'workspace'])->get('/fhpr/{id}/calves', [ModuleController::class, 'fhprCalves'])->whereNumber('id')->name('fhpr.calves');
 Route::middleware(['auth', 'workspace'])->patch('/fhpr/{id}/dry-off-date', [ModuleController::class, 'updateFhprDryOffDate'])->whereNumber('id')->name('fhpr.dry-off.update');
@@ -516,7 +518,7 @@ Route::middleware(['auth', 'workspace'])->patch('/admin/carabao-inventory-api/{i
     abort_if($updated === 0 && ! DB::table('carabaos')->where('id', $id)->exists(), 404, 'Carabao record not found.');
     return response()->json(['message' => 'Classification updated.']);
 })->name('admin.carabaos.classification');
-Route::middleware(['auth', 'workspace'])->get('/admin/semen-bulls-api', fn () => DB::table('semen_bulls')->orderBy('bull_name')->get());
+Route::middleware(['auth', 'workspace'])->get('/admin/semen-bulls-api', [\App\Http\Controllers\SemenBullAnalyticsController::class, 'index'])->name('admin.semen-bulls.records');
 Route::middleware(['auth', 'workspace'])->get('/admin/health-nutrition-api', function () {
     return DB::table('health_records as record')
         ->leftJoin('carabaos as animal', 'animal.id', '=', 'record.carabao_id')

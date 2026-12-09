@@ -161,6 +161,7 @@
                             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
                         },
                         body: JSON.stringify({
+                            context: this.messages.slice(-2, -1)[0]?.context,
                             messages: this.messages.slice(-11).map(({ role, content }) => ({
                                 role,
                                 content: Array.from(content).slice(0, 2000).join('').trimEnd()
@@ -174,7 +175,7 @@
                     if (!response.ok || !result?.message) {
                         throw new Error(result?.message || 'Athena could not answer right now.');
                     }
-                    this.messages.push({ role: 'assistant', content: result.message, data: result.data });
+                    this.messages.push({ role: 'assistant', content: result.message, data: result.data, context: result.context });
                 } catch (error) {
                     this.messages.pop();
                     if (!this.question) this.question = content;

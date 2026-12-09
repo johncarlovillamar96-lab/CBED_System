@@ -36,9 +36,10 @@ return [
     ],
 
     'athena' => [
-        'base_url' => env('ATHENA_BASE_URL'),
+        'base_url' => env('ATHENA_BASE_URL', 'https://api.groq.com/openai/v1'),
         'api_key' => env('ATHENA_API_KEY'),
-        'model' => env('ATHENA_MODEL'),
+        'model' => env('ATHENA_MODEL', 'openai/gpt-oss-20b'),
+        'free_plan_confirmed' => env('GROQ_FREE_PLAN_CONFIRMED', false),
     ],
 
 ];
