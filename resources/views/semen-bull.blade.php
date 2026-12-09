@@ -2,57 +2,120 @@
 @extends('layouts.admin')
 @section('title', 'Semen Bull Management | CBED')
 @section('page-heading', 'Semen Bull Management')
+@section('workspaceBodyClass', 'dashboard-workspace')
+
+@include('partials.module-dashboard-assets')
 
 @section('content')
-<div x-data="semenBullPage()" x-cloak class="semen-bull-page min-w-0 bg-slate-50 text-slate-800">
+<div x-data="semenBullPage()" x-cloak class="semen-bull-page module-workspace livestock-dashboard private-farmer-workspace breeding-workspace min-w-0">
     {{-- PAGE HEADER: matching Breeding / Carabao Management UI --}}
-    <x-admin-page-header page="semen-bulls" title="Semen Bull Management" description="Manage semen bull profiles, registration details, and recorded semen usage." section="Animal Management" breadcrumb="Semen Bulls">
-        <button type="button" @click="exportXLSX()" class="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-white/20"><i class="fa-solid fa-file-export"></i> Export</button>
-        <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-white/20"><i class="fa-solid fa-file-import"></i> Import<input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden" @change="importXLSX($event)"></label>
-        @if(auth()->user()->isAdmin())<button type="button" @click="openAdd()" class="cbed-add-button inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold shadow-sm"><i class="fa-solid fa-plus"></i> Add Semen Bull</button>@endif
-    </x-admin-page-header>
+    <x-breeding-page-header title="Semen Bull Management" breadcrumb="Semen Bulls">
+        <button type="button" @click="exportXLSX()" class="dash-button"><i class="fa-solid fa-file-export"></i> Export</button>
+        <label class="dash-button cursor-pointer"><i class="fa-solid fa-file-import"></i> Import<input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden" @change="importXLSX($event)"></label>
+        @if(auth()->user()->isAdmin())<button type="button" @click="openAdd()" class="dash-button pf-primary"><i class="fa-solid fa-plus"></i> Add Semen Bull</button>@endif
+    </x-breeding-page-header>
 
     {{-- SUMMARY CARDS --}}
-    <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section class="dash-kpis" aria-label="Semen bull summary">
         <template x-for="card in summaryCards()" :key="card.title">
-            <div class="cbed-card dashboard-stat-card p-5"><div class="flex items-center justify-between gap-3"><div><p class="text-sm font-medium text-slate-500" x-text="card.title"></p><p class="mt-2 text-3xl font-bold text-slate-800" x-text="card.value"></p><p class="mt-1 text-xs text-slate-400" x-text="card.description"></p></div><div class="dashboard-stat-icon flex h-12 w-12 items-center justify-center rounded-xl" :class="card.iconBg"><i :class="card.icon + ' text-xl ' + card.iconColor"></i></div></div></div>
+            <article class="dash-card dash-kpi">
+                <div class="flex items-center justify-between gap-2"><h2 x-text="card.title"></h2><i class="fa-solid fa-list-check" aria-hidden="true"></i></div>
+                <p class="dash-kpi-value" x-text="card.value"></p>
+                <p class="dash-muted" x-text="card.description"></p>
+            </article>
         </template>
+    </section>
+
+    <section class="dash-card breeding-directory" aria-labelledby="bull-analytics-heading">
+        <div class="dash-panel-heading pf-section-heading"><h2 id="bull-analytics-heading">Semen utilization and breeding performance</h2></div>
+        <div class="pf-toolbar breeding-toolbar" data-mobile-filters>
+            <div><label for="bull-year" class="field-label">Year</label><input id="bull-year" class="filter-input" inputmode="numeric" maxlength="4" placeholder="All years" x-model="analyticsYear" @change="loadAnalytics()"></div>
+            <div><label for="bull-quarter" class="field-label">Quarter</label><select id="bull-quarter" class="filter-input" x-model="analyticsQuarter" @change="loadAnalytics()"><option value="">All quarters</option>@foreach(range(1, 4) as $quarter)<option value="{{ $quarter }}">Q{{ $quarter }}</option>@endforeach</select></div>
+            <div><label for="bull-month" class="field-label">Month</label><select id="bull-month" class="filter-input" x-model="analyticsMonth" @change="loadAnalytics()"><option value="">All months</option>@foreach(range(1, 12) as $month)<option value="{{ $month }}">{{ date('F', mktime(0, 0, 0, $month, 1)) }}</option>@endforeach</select></div>
+            <div><label for="bull-cooperative" class="field-label">Cooperative</label><select id="bull-cooperative" class="filter-input" x-model="analyticsCooperative" @change="loadAnalytics()"><option value="">All cooperatives</option>@foreach($cooperatives as $coop)<option value="{{ $coop->id }}">{{ $coop->cooperative_name }}</option>@endforeach</select></div>
+        </div>
+        <p class="dash-muted px-5 py-3">Period and cooperative filters apply to dated usage logs and linked AI records. Profile totals reflect the registry filters.</p>
+        <p class="dash-muted px-5 pb-3" role="status" x-show="analyticsLoading || analyticsError" x-text="analyticsLoading ? 'Loading analytics...' : analyticsError"></p>
+    </section>
+    <div class="mb-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
+        @foreach([
+            'breed' => ['Registered bulls by breed', 'Bulls'],
+            'usage' => ['Semen usage by bull', 'Logged units'],
+            'outcomes' => ['Pregnancy diagnosis outcomes', 'Linked AI records'],
+        ] as $key => [$title, $unit])
+            <article class="dash-card min-w-0 overflow-hidden" data-module-chart data-type="bar" data-unit="{{ $unit }}"
+                     x-effect="const points = chartPoints('{{ $key }}'); $nextTick(() => $dispatch('module-chart-update', {points}))">
+                <x-breeding-panel-heading :title="$title" icon="fa-solid fa-chart-simple">{{ $unit }}</x-breeding-panel-heading>
+                <div class="p-5">
+                <div class="module-chart-plot dash-chart dash-chart-bars" hidden><canvas role="img" aria-label="{{ $title }}. See chart values for the underlying data."></canvas></div>
+                <p class="module-chart-empty rounded-lg bg-slate-50 px-4 py-6 text-center text-sm text-slate-500" hidden x-text="(!bulls.length && errorMessage) || ('{{ $key }}' === 'breed' ? '' : analyticsError) || 'No matching data for this chart.'"></p>
+                <details class="dash-muted mt-3" hidden><summary class="cursor-pointer">Chart values</summary><dl class="dash-legend"></dl></details>
+                </div>
+            </article>
+        @endforeach
     </div>
 
     {{-- SEMEN BULL DIRECTORY --}}
-    <section class="cbed-card dashboard-panel overflow-hidden">
-        <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div><h2 class="text-lg font-bold text-[#0b1f3a]">Semen Bull Records</h2><p class="mt-1 text-sm text-slate-500">Search, filter, view, import, export, or add semen bull profiles using Excel workbooks.</p></div>
-            <div class="flex flex-wrap items-center gap-2"><span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700"><span x-text="filteredBulls().length"></span> records</span><x-reset-filters x-on:click="resetFilters()" /><button type="button" @click="fetchBulls()" :disabled="loading" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"><i class="fa-solid fa-rotate mr-1" :class="loading ? 'animate-spin' : ''"></i> Refresh</button></div>
+    <section class="dash-card breeding-directory">
+        <div class="dash-panel-heading pf-section-heading">
+            <div><h2>Semen Bull Records</h2><p class="dash-muted" role="status" x-show="!errorMessage || bulls.length" x-text="filteredBulls().length + ' matching records'"></p></div>
+            <div class="pf-actions"><button type="button" @click="resetFilters()" class="dash-button">Clear Filters</button><button type="button" @click="fetchBulls(); loadAnalytics()" :disabled="loading" class="dash-button"><i class="fa-solid fa-rotate mr-1" :class="loading ? 'animate-spin' : ''"></i> Refresh</button></div>
         </div>
 
         {{-- FILTERS --}}
-        <div class="grid grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50 p-5 sm:grid-cols-2 xl:grid-cols-5">
-            <div class="xl:col-span-2"><label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Search Records</label><div class="relative"><i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i><input type="search" x-model="search" @input="page=1" placeholder="Bull ID, name, breed, registration..." class="filter-input pl-9"></div></div>
+        <div class="pf-toolbar breeding-toolbar" data-mobile-filters>
+            <div class="breeding-search min-w-0"><label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Search Records</label><div class="relative"><i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i><input type="search" x-model="search" @input="page=1" placeholder="Bull ID, name, breed, registration..." class="filter-input pl-9"></div></div>
             <div><label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Breed</label><select x-model="filterBreed" @change="page=1" class="filter-input"><option value="">All Breeds</option><template x-for="breed in breeds()" :key="breed"><option :value="breed" x-text="breed"></option></template></select></div>
             <div><label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Status</label><select x-model="filterStatus" @change="page=1" class="filter-input"><option value="">All Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Retired">Retired</option></select></div>
             <div><label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">Source</label><input type="search" x-model="filterSource" @input="page=1" placeholder="Filter by source..." class="filter-input"></div>
+            <div class="module-mobile-sort">
+                <label for="bull-sort" class="field-label">Sort by</label>
+                <select id="bull-sort" class="filter-input" x-model="sortKey" @change="page=1">
+                    <option value="">Default order</option>
+                    <template x-for="field in fields.filter(field => field !== 'remarks')" :key="field"><option :value="field" x-text="label(field)"></option></template>
+                </select>
+            </div>
+            <div class="module-mobile-sort">
+                <label for="bull-sort-direction" class="field-label">Sort direction</label>
+                <select id="bull-sort-direction" class="filter-input" x-model="sortDirection" @change="page=1">
+                    <option value="asc">Ascending</option><option value="desc">Descending</option>
+                </select>
+            </div>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="w-full min-w-[1450px] text-left text-sm">
-                <thead class="bg-[#0b1f3a] text-xs uppercase tracking-wider text-white"><tr><th class="px-4 py-4">No.</th><th class="px-4 py-4">Bull ID</th><th class="px-4 py-4">Bull Name</th><th class="px-4 py-4">Breed</th><th class="px-4 py-4">Registration No.</th><th class="px-4 py-4">Date of Birth</th><th class="px-4 py-4">Source</th><th class="px-4 py-4">Sire</th><th class="px-4 py-4">Dam</th><th class="px-4 py-4">Semen Used</th><th class="px-4 py-4">Status</th><th class="px-4 py-4">Actions</th></tr></thead>
-                <tbody class="divide-y divide-slate-100">
-                    <template x-for="(bull, i) in paginatedBulls()" :key="bull.key"><tr class="hover:bg-blue-50/50">
-                        <td class="px-4 py-4 text-slate-500" x-text="(page - 1) * perPage + i + 1"></td>
-                        <td class="px-4 py-4 font-bold text-slate-900" x-text="bull.id || '—'"></td>
-                        <td class="px-4 py-4 font-semibold" x-text="bull.name || '—'"></td>
-                        <td class="px-4 py-4" x-text="bull.breed || '—'"></td>
-                        <td class="px-4 py-4" x-text="bull.registration || '—'"></td>
-                        <td class="px-4 py-4" x-text="bull.dob || '—'"></td>
-                        <td class="px-4 py-4" x-text="bull.source || '—'"></td>
-                        <td class="px-4 py-4" x-text="bull.sire || '—'"></td>
-                        <td class="px-4 py-4" x-text="bull.dam || '—'"></td>
-                        <td class="px-4 py-4"><span class="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700" x-text="Number(bull.semenUsed || 0).toLocaleString()"></span></td>
-                        <td class="px-4 py-4"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="statusClass(bull.status)" x-text="bull.status || 'Active'"></span></td>
-                        <td class="whitespace-nowrap px-4 py-4"><button type="button" @click="view(bull)" class="cbed-record-action cbed-record-action--view" title="View details" aria-label="View details"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>@if(auth()->user()->isAdmin())<button type="button" @click="openEdit(bull)" class="cbed-record-action cbed-record-action--edit" title="Edit record" aria-label="Edit record"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button><button type="button" @click="remove(bull)" class="cbed-record-action cbed-record-action--delete" title="Delete record" aria-label="Delete record"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>@endif</td>
+        <p x-show="errorMessage" role="alert" class="border-b border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-800" x-text="errorMessage"></p>
+        <div class="pf-table-scroll" tabindex="0" role="region" aria-label="Semen bull records">
+            <table class="pf-table w-full min-w-max text-left text-sm">
+                <thead class="text-xs uppercase tracking-wide">
+                    <tr>
+                        <th scope="col" class="pf-table-heading">No.</th>
+                        @foreach([
+                            'id' => 'Bull ID', 'name' => 'Bull Name', 'breed' => 'Breed',
+                            'registration' => 'Registration No.', 'dob' => 'Date of Birth',
+                            'source' => 'Source', 'sire' => 'Sire', 'dam' => 'Dam',
+                            'semenUsed' => 'Semen Used', 'status' => 'Status',
+                        ] as $field => $label)
+                            <x-breeding-sort :field="$field">{{ $label }}</x-breeding-sort>
+                        @endforeach
+                        <th scope="col" class="pf-table-heading">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template x-for="(bull, i) in paginatedBulls()" :key="bull.key"><tr>
+                        <td class="px-4 py-3 text-slate-500" x-text="(page - 1) * perPage + i + 1"></td>
+                        <th scope="row" class="pf-pinned px-4 py-3 text-start font-bold text-slate-900" x-text="bull.id || '—'"></th>
+                        <td class="px-4 py-3 font-semibold" x-text="bull.name || '—'"></td>
+                        <td class="px-4 py-3" x-text="bull.breed || '—'"></td>
+                        <td class="px-4 py-3" x-text="bull.registration || '—'"></td>
+                        <td class="px-4 py-3" x-text="bull.dob || '—'"></td>
+                        <td class="px-4 py-3" x-text="bull.source || '—'"></td>
+                        <td class="px-4 py-3" x-text="bull.sire || '—'"></td>
+                        <td class="px-4 py-3" x-text="bull.dam || '—'"></td>
+                        <td class="px-4 py-3" x-text="Number(bull.semenUsed || 0).toLocaleString()"></td>
+                        <td class="px-4 py-3"><span class="breeding-badge" :class="statusClass(bull.status)" x-text="bull.status || 'Active'"></span></td>
+                        <td class="whitespace-nowrap"><x-module-row-actions><button type="button" @click="view(bull)" class="cbed-record-action cbed-record-action--view" data-action="view" title="View details" aria-label="View details"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>@if(auth()->user()->isAdmin())<button type="button" @click="openEdit(bull)" class="cbed-record-action cbed-record-action--edit" data-action="edit" title="Edit record" aria-label="Edit record"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button><button type="button" @click="remove(bull)" class="cbed-record-action cbed-record-action--delete" data-action="delete" title="Delete record" aria-label="Delete record"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>@endif</x-module-row-actions></td>
                     </tr></template>
-                    <tr x-show="!loading && filteredBulls().length === 0"><td colspan="12" class="px-5 py-12 text-center text-slate-500"><i class="fa-solid fa-folder-open mb-2 block text-2xl text-slate-300"></i><span x-text="errorMessage || 'No semen bull records found. Change your filters or add a record.'"></span></td></tr>
+                    <tr x-show="!loading && !errorMessage && filteredBulls().length === 0"><td colspan="12" class="px-5 py-12 text-center text-slate-500"><i class="fa-solid fa-folder-open mb-2 block text-2xl text-slate-300"></i><span x-text="bulls.length ? 'No semen bull records match these filters.' : 'No semen bulls are registered in this database.'"></span></td></tr>
                     <tr x-show="loading"><td colspan="12" class="px-5 py-12 text-center text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading database records...</td></tr>
                 </tbody>
             </table>
@@ -62,8 +125,8 @@
     <footer class="py-5 text-center text-xs text-slate-400">CBED Data System · Semen Bull Management</footer>
 
     {{-- ADD / EDIT MODAL --}}
-    <div x-cloak x-show="showForm" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-5">
-        <div @click.outside="showForm=false" class="max-h-[94vh] w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+    <dialog x-effect="syncDialog($el, showForm)" @close="showForm=false" @click.self="showForm=false" aria-label="Semen bull editor" class="breeding-pane module-bull-dialog">
+        <div class="max-h-[94vh] w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div class="flex items-start justify-between gap-4 border-b border-slate-200 bg-white p-5"><div><h3 class="text-lg font-bold text-slate-900 sm:text-xl" x-text="editingKey ? 'Edit Semen Bull' : 'Add Semen Bull'"></h3><p class="mt-1 text-sm text-slate-500">Enter the bull profile and semen usage details.</p></div><button type="button" @click="showForm=false" class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
             <form @submit.prevent="save()" class="max-h-[calc(94vh-85px)] overflow-auto">
                 <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -79,16 +142,16 @@
                     <div><label class="field-label">Status *</label><select x-model="form.status" class="form-input" required><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Retired">Retired</option></select></div>
                     <div class="sm:col-span-2 lg:col-span-3"><label class="field-label">Remarks</label><textarea x-model.trim="form.remarks" rows="3" class="form-input" placeholder="Additional notes..."></textarea></div>
                 </div>
-                <div class="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50 p-4 sm:flex-row sm:justify-end"><button type="button" @click="showForm=false" class="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold hover:bg-slate-100">Cancel</button><button type="submit" :disabled="saving" class="cbed-save-button"><span x-text="saving ? 'Saving&hellip;' : (editingKey ? 'Update Record' : 'Save Record')"></span></button></div>
+                <div class="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50 p-4 sm:flex-row sm:justify-end"><button type="button" @click="showForm=false" class="dash-button">Cancel</button><button type="submit" :disabled="saving" class="dash-button pf-primary"><span x-text="saving ? 'Saving&hellip;' : (editingKey ? 'Update Record' : 'Save Record')"></span></button></div>
             </form>
         </div>
-    </div>
+    </dialog>
 
     {{-- VIEW MODAL --}}
-    <div x-cloak x-show="showView" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"><div @click.outside="showView=false" class="w-full max-w-4xl overflow-hidden rounded-xl bg-white shadow-xl"><div class="flex items-center justify-between border-b border-slate-200 p-5"><div><h3 class="text-lg font-bold text-slate-900">Semen Bull Details</h3><p class="mt-1 text-sm text-slate-500">Full registered bull profile</p></div><button type="button" @click="showView=false" class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button></div><div class="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3"><template x-for="field in fields" :key="field"><div class="rounded-lg border border-slate-200 p-3"><p class="text-xs text-slate-500" x-text="label(field)"></p><p class="mt-1 break-words font-semibold text-slate-800" x-text="selected && selected[field] !== '' && selected[field] != null ? selected[field] : '—'"></p></div></template></div><div class="flex justify-end border-t border-slate-200 p-4"><button type="button" @click="showView=false" class="rounded-lg bg-[#0b1f3a] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#122b4d]">Close</button></div></div></div>
+    <dialog x-effect="syncDialog($el, showView)" @close="showView=false" @click.self="showView=false" aria-label="Semen bull details" class="module-bull-dialog"><div class="w-full max-w-4xl overflow-hidden rounded-xl bg-white shadow-xl"><div class="flex items-center justify-between border-b border-slate-200 p-5"><div><h3 class="text-lg font-bold text-slate-900">Semen Bull Details</h3><p class="mt-1 text-sm text-slate-500">Full registered bull profile</p></div><button type="button" @click="showView=false" class="cbed-close-button" aria-label="Close"><span aria-hidden="true">&times;</span></button></div><div class="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3"><template x-for="field in fields" :key="field"><div class="rounded-lg border border-slate-200 p-3"><p class="text-xs text-slate-500" x-text="label(field)"></p><p class="mt-1 break-words font-semibold text-slate-800" x-text="selected && selected[field] !== '' && selected[field] != null ? selected[field] : '—'"></p></div></template></div><div class="flex justify-end border-t border-slate-200 p-4"><button type="button" @click="showView=false" class="dash-button">Close</button></div></div></dialog>
 
     {{-- DELETE CONFIRMATION --}}
-    <div x-cloak x-show="showDelete" x-transition.opacity class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-950/60 p-4"><div @click.outside="showDelete=false" class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"><div class="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600"><i class="fa-solid fa-trash text-xl"></i></div><h3 class="text-lg font-bold text-slate-900">Delete Semen Bull?</h3><p class="mt-2 text-sm text-slate-600">Delete <b x-text="selected?.name || 'this record'"></b> (<span x-text="selected?.id || ''"></span>)? This action cannot be undone.</p><div class="mt-6 flex justify-end gap-2"><button type="button" @click="showDelete=false" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold">Cancel</button><button type="button" @click="deleteSelected()" :disabled="deleting" class="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50" x-text="deleting ? 'Deleting...' : 'Delete Record'"></button></div></div></div>
+    <dialog x-effect="syncDialog($el, showDelete)" @close="showDelete=false" @click.self="showDelete=false" aria-label="Delete semen bull" class="module-bull-dialog module-bull-dialog--narrow"><div class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"><div class="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600"><i class="fa-solid fa-trash text-xl"></i></div><h3 class="text-lg font-bold text-slate-900">Delete Semen Bull?</h3><p class="mt-2 text-sm text-slate-600">Delete <b x-text="selected?.name || 'this record'"></b> (<span x-text="selected?.id || ''"></span>)? This action cannot be undone.</p><div class="mt-6 flex justify-end gap-2"><button type="button" @click="showDelete=false" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold">Cancel</button><button type="button" @click="deleteSelected()" :disabled="deleting" class="dash-button pf-danger" x-text="deleting ? 'Deleting...' : 'Delete Record'"></button></div></div></dialog>
 
     {{-- TOAST --}}
     <div x-cloak x-show="notice" x-transition class="fixed bottom-5 right-5 z-[70] max-w-sm rounded-xl px-5 py-3 text-sm font-medium text-white shadow-xl" :class="noticeType==='error'?'bg-rose-700':'bg-slate-900'" x-text="notice"></div>
@@ -101,31 +164,7 @@
     .form-input,.filter-input{width:100%;border:1px solid #cbd5e1;border-radius:.5rem;background:#fff;padding:.625rem .75rem;font-size:.875rem;color:#1e293b;outline:none}
     .form-input:focus,.filter-input:focus{border-color:#1d4ed8;box-shadow:0 0 0 2px #dbeafe}
     .field-label{display:block;margin-bottom:.375rem;font-size:.75rem;font-weight:700;color:#475569}
-    .dashboard-stat-card{border:1px solid #dbe4ee;border-top:4px solid #0b1f3a;border-radius:1rem;box-shadow:0 5px 18px rgba(15,23,42,.05);transition:transform .15s ease,box-shadow .15s ease}
-    .dashboard-stat-card:hover{transform:translateY(-2px);box-shadow:0 12px 24px rgba(11,31,58,.12)}
-    .dashboard-stat-icon{background:linear-gradient(145deg,#07152b,#1e477c)!important;color:#fff!important;border-radius:.85rem;box-shadow:0 7px 15px rgba(11,31,58,.2)}
-    .dashboard-stat-icon [class*="text-"]{color:#fff!important}
-    .dashboard-panel{border:1px solid #dbe4ee;border-radius:1rem;box-shadow:0 5px 20px rgba(15,23,42,.05)}
-    .dashboard-panel h2{color:#0b1f3a}
-    .semen-bull-page .dashboard-panel>div:first-child{border-bottom-color:#dbe4ee}
-    .semen-bull-page table tbody tr{transition:background-color .15s ease}
-    .semen-bull-page table tbody tr:hover{background:#f1f5f9}
-    /* PCC-inspired dashboard styling aligned with Mating Attempts */
-    .management-page .management-summary-card,.semen-bull-page .dashboard-stat-card { border-top:4px solid #0b5e8b!important;border-radius:1rem!important;box-shadow:0 5px 18px rgba(15,45,67,.06)!important;transition:transform .16s ease,box-shadow .16s ease; }
-    .management-page .management-summary-card:nth-child(2),.semen-bull-page .dashboard-stat-card:nth-child(2) { border-top-color:#e87523!important; }
-    .management-page .management-summary-card:nth-child(3),.semen-bull-page .dashboard-stat-card:nth-child(3) { border-top-color:#25835b!important; }
-    .management-page .management-summary-card:nth-child(4),.semen-bull-page .dashboard-stat-card:nth-child(4) { border-top-color:#0786a5!important; }
-    .management-page .management-summary-card:hover,.semen-bull-page .dashboard-stat-card:hover { transform:translateY(-3px);box-shadow:0 14px 28px rgba(7,62,99,.13)!important; }
-    .management-page .management-summary-card > div > div:last-child,.semen-bull-page .dashboard-stat-icon { background:linear-gradient(145deg,#082d50,#0b6d9b)!important;color:#fff!important;border-radius:1rem;box-shadow:0 8px 18px rgba(7,62,99,.2); }
-    .management-page .management-summary-card:nth-child(2) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(2) .dashboard-stat-icon { background:linear-gradient(145deg,#a94b0b,#f28a32)!important; }
-    .management-page .management-summary-card:nth-child(3) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(3) .dashboard-stat-icon { background:linear-gradient(145deg,#176342,#38a36f)!important; }
-    .management-page .management-summary-card:nth-child(4) > div > div:last-child,.semen-bull-page .dashboard-stat-card:nth-child(4) .dashboard-stat-icon { background:linear-gradient(145deg,#075785,#0798b6)!important; }
-    .management-page .management-summary-card > div > div:last-child [class*="text-"],.semen-bull-page .dashboard-stat-icon [class*="text-"] { color:#fff!important; }
-    .management-page .overflow-hidden.rounded-xl.border,.semen-bull-page .dashboard-panel { border-color:#dce6ed!important;border-radius:1rem!important;box-shadow:0 7px 24px rgba(15,45,67,.06)!important; }
-    .management-page table thead th,.semen-bull-page table thead th { background:#103c60!important;color:#fff!important;box-shadow:inset 0 -3px 0 #e8b22f; }
-    .management-page table tbody tr,.semen-bull-page table tbody tr { transition:background-color .14s ease; }
-    .management-page table tbody tr:hover,.semen-bull-page table tbody tr:hover { background:#f0f8fb!important; }
-    .management-page input:focus,.management-page select:focus,.management-page textarea:focus,.semen-bull-page input:focus,.semen-bull-page select:focus,.semen-bull-page textarea:focus { border-color:#0786a5!important;box-shadow:0 0 0 3px rgba(7,134,165,.14)!important; }</style>
+</style>
 @endpush
 
 @push('scripts')
@@ -133,7 +172,7 @@
 <script>
 function semenBullPage(){
     return {
-        baseUrl: @json(url('/admin/semen-bulls-api')),
+        baseUrl: @js(route('admin.semen-bulls.records', absolute: false)),
         csrfToken: document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || @json(csrf_token()),
         bulls:[], search:'', filterBreed:'', filterStatus:'', filterSource:'',
         showForm:false, showView:false, showDelete:false, selected:null, editingKey:null,
@@ -142,17 +181,88 @@ function semenBullPage(){
         fields:['id','name','breed','registration','dob','source','sire','dam','semenUsed','status','remarks'],
         form:{id:'',name:'',breed:'',registration:'',dob:'',source:'',sire:'',dam:'',status:'Active',semenUsed:0,remarks:''},
 
-        async init(){ await this.fetchBulls(); },
+        sortKey: '', sortDirection: 'asc',
+        analyticsYear: '', analyticsQuarter: '', analyticsMonth: '', analyticsCooperative: '',
+        analyticsData: null, analyticsLoading: false, analyticsError: '', analyticsRequest: 0,
+        async init() {
+            const initial = @js($initialBulls);
+            if (initial === null) {
+                this.errorMessage = 'Unable to load semen bull records. Select Refresh to try again.';
+            } else {
+                this.bulls = initial.map(row => this.mapRow(row));
+            }
+            await this.loadAnalytics();
+        },
+        syncDialog(dialog, open) {
+            if (open && !dialog.open) dialog.showModal();
+            if (!open && dialog.open) dialog.close();
+        },
+        sortBy(key) {
+            this.sortDirection = this.sortKey === key && this.sortDirection === 'asc' ? 'desc' : 'asc';
+            this.sortKey = key;
+            this.page = 1;
+        },
+        async loadAnalytics() {
+            const version = ++this.analyticsRequest;
+            this.analyticsData = null;
+            this.analyticsError = '';
+            this.analyticsLoading = false;
+            if (this.analyticsYear && !/^\d{4}$/.test(this.analyticsYear)) {
+                this.analyticsError = 'Enter a four-digit year.';
+                return;
+            }
+            this.analyticsLoading = true;
+            try {
+                const url = new URL(this.baseUrl, window.location.origin);
+                url.search = new URLSearchParams({
+                    analytics: '1', year: this.analyticsYear, quarter: this.analyticsQuarter,
+                    month: this.analyticsMonth, cooperative_id: this.analyticsCooperative,
+                });
+                const result = await this.request(url);
+                if (version === this.analyticsRequest) this.analyticsData = result;
+            } catch (error) {
+                if (version === this.analyticsRequest) this.analyticsError = error.message;
+            } finally {
+                if (version === this.analyticsRequest) this.analyticsLoading = false;
+            }
+        },
+        chartPoints(key) {
+            const bulls = this.filteredBulls();
+            if (key === 'breed') {
+                const breeds = new Map();
+                for (const bull of bulls) {
+                    const breed = bull.breed || 'Unspecified';
+                    breeds.set(breed, (breeds.get(breed) || 0) + 1);
+                }
+                return [...breeds].sort(([a], [b]) => a.localeCompare(b));
+            }
+            if (!this.analyticsData) return [];
+            if (key === 'usage') {
+                return bulls.filter(bull => Number(this.analyticsData.usage[bull.key]) > 0)
+                    .map(bull => [bull.id, Number(this.analyticsData.usage[bull.key])])
+                    .sort((a, b) => b[1] - a[1]);
+            }
+            const totals = { attempts: 0, positive: 0, negative: 0 };
+            for (const bull of bulls) {
+                const result = this.analyticsData.outcomes[bull.key];
+                if (!result) continue;
+                for (const field of Object.keys(totals)) totals[field] += Number(result[field] || 0);
+            }
+            return totals.attempts ? [
+                ['Positive', totals.positive], ['Negative', totals.negative],
+                ['No recorded positive or negative result', totals.attempts - totals.positive - totals.negative],
+            ] : [];
+        },
         async request(url, options={}){
             const headers={'Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':this.csrfToken,...(options.headers||{})};
             const response=await fetch(url,{...options,headers});
             const contentType=response.headers.get('content-type')||'';
             let result;
             if(contentType.includes('application/json')) result=await response.json();
-            else result={message:await response.text()||'Unexpected server response.'};
-            if(!response.ok || result.success===false){
-                let message=result.message||'The request could not be completed.';
-                if(result.errors) message=Object.values(result.errors).flat().join(' ');
+            else throw new Error('The server did not return JSON. Reload the page and try again.');
+            if(!response.ok || result?.success===false){
+                let message=result?.message||'The request could not be completed.';
+                if(result?.errors) message=Object.values(result.errors).flat().join(' ');
                 throw new Error(message);
             }
             return result;
@@ -179,6 +289,7 @@ function semenBullPage(){
         mapRow(row){
             let metadata={};
             try{metadata=typeof row.remarks==='string'?JSON.parse(row.remarks):{};}catch(error){}
+            if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) metadata = {};
             const metadataValue=prefix=>Object.entries(metadata).find(([key,value])=>
                 key.toLowerCase().startsWith(prefix)&&value!==null&&String(value).trim()!==''
             )?.[1]??'';
@@ -202,15 +313,24 @@ function semenBullPage(){
             });
         },
         breeds(){return [...new Set(this.bulls.map(b=>b.breed).filter(Boolean))].sort((a,b)=>a.localeCompare(b));},
-        summaryCards(){const list=this.filteredBulls();return [
-            {title:'Total Semen Bulls',value:list.length,description:'Records matching active filters',icon:'fa-solid fa-list-check',iconBg:'bg-slate-100',iconColor:'text-slate-700'},
-            {title:'Active Bulls',value:list.filter(b=>b.status==='Active').length,description:'Active bulls in filtered records',icon:'fa-solid fa-circle-check',iconBg:'bg-emerald-50',iconColor:'text-emerald-700'},
-            {title:'Inactive / Retired',value:list.filter(b=>b.status!=='Active').length,description:'Inactive or retired records',icon:'fa-solid fa-pause-circle',iconBg:'bg-amber-50',iconColor:'text-amber-700'},
-            {title:'Semen Used',value:list.reduce((sum,b)=>sum+(Number(b.semenUsed)||0),0).toLocaleString(),description:'Sum of recorded semen usage',icon:'fa-solid fa-vials',iconBg:'bg-violet-50',iconColor:'text-violet-700'}
+        summaryCards(){if(this.errorMessage && !this.bulls.length) return []; const list=this.filteredBulls();return [
+            {title:'Registered Bulls',value:list.length,description:'Records matching active filters'},
+            {title:'Active Bulls',value:list.filter(b=>b.status==='Active').length,description:'Active bulls in filtered records'},
+            {title:'Inactive / Retired',value:list.filter(b=>b.status!=='Active').length,description:'Inactive or retired records'},
+            {title:'Profile Semen Usage',value:list.reduce((sum,b)=>sum+(Number(b.semenUsed)||0),0).toLocaleString(),description:'Cumulative usage from bull profiles'}
         ];},
         totalPages(){return Math.max(1,Math.ceil(this.filteredBulls().length/this.perPage));},
-        paginatedBulls(){const list=this.filteredBulls();if(this.page>this.totalPages())this.page=this.totalPages();return list.slice((this.page-1)*this.perPage,this.page*this.perPage);},
-        resetFilters(){this.search='';this.filterBreed='';this.filterStatus='';this.filterSource='';this.page=1;},
+        paginatedBulls() {
+            const list = this.filteredBulls();
+            if (this.sortKey) {
+                const key = this.sortKey;
+                list.sort((a, b) => (this.sortDirection === 'asc' ? 1 : -1) * (key === 'semenUsed'
+                    ? a[key] - b[key]
+                    : String(a[key] ?? '').localeCompare(String(b[key] ?? ''), undefined, {numeric: true})));
+            }
+            return list.slice((this.page - 1) * this.perPage, this.page * this.perPage);
+        },
+        resetFilters(){this.search='';this.filterBreed='';this.filterStatus='';this.filterSource='';this.sortKey='';this.page=1;},
         resetForm(){this.form={id:'',name:'',breed:'',registration:'',dob:'',source:'',sire:'',dam:'',status:'Active',semenUsed:0,remarks:''};},
         openAdd(){this.editingKey=null;this.resetForm();this.showForm=true;},
         openEdit(b){this.editingKey=b.key;this.form={id:b.id||'',name:b.name||'',breed:b.breed||'',registration:b.registration||'',dob:b.dob||'',source:b.source||'',sire:b.sire||'',dam:b.dam||'',status:b.status||'Active',semenUsed:Number(b.semenUsed||0),remarks:b.remarks||''};this.showForm=true;},
@@ -345,7 +465,7 @@ function semenBullPage(){
             XLSX.writeFile(workbook,'cbed_semen_bulls.xlsx');
             this.msg('Excel workbook exported successfully.');
         },
-        statusClass(status){if(String(status||'').toLowerCase()==='active')return 'bg-emerald-50 text-emerald-700';if(String(status||'').toLowerCase()==='retired')return 'bg-slate-100 text-slate-700';return 'bg-amber-50 text-amber-700';},
+        statusClass(status){if(String(status||'').toLowerCase()==='active')return 'is-good';if(String(status||'').toLowerCase()==='retired')return 'is-neutral';return 'is-pending';},
         label(field){return ({id:'Bull ID',name:'Bull Name',breed:'Breed',registration:'Registration Number',dob:'Date of Birth',source:'Source',sire:'Sire',dam:'Dam',semenUsed:'Semen Used',status:'Status',remarks:'Remarks'})[field]||field;},
         msg(message,type='success'){this.notice=message;this.noticeType=type;if(this.noticeTimer)clearTimeout(this.noticeTimer);this.noticeTimer=setTimeout(()=>{this.notice='';},4000);},
         csvEscape(v){return '"'+String(v??'').replace(/"/g,'""')+'"';},

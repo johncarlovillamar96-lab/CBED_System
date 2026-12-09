@@ -66,7 +66,7 @@
         <footer class="flex justify-end gap-2 border-t bg-slate-50 p-4">
             <button x-show="mode==='monitoring' && monitoringContext?.hasService" type="button" @click="finishMonitoringExit(null)" class="mr-auto rounded-lg px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Remove service</button>
             <button type="button" x-ref="cancel" @click="$root.close()" :disabled="saving" class="action-secondary" x-text="mode==='view' ? 'Close' : 'Cancel'"></button>
-            <button x-show="entryMode" type="submit" :disabled="saving || (mode==='add' && !animal) || !entryMode" class="cbed-save-button" x-text="saving ? 'Saving&hellip;' : (mode==='edit' ? 'Update Record' : 'Save Record')"></button>
+            <button x-show="entryMode" type="submit" :disabled="saving || !entryMode @unless($monitoringExit ?? false) || (mode==='add' && !animal) @endunless" class="cbed-save-button" x-text="saving ? 'Saving&hellip;' : (mode==='edit' ? 'Update Record' : 'Save Record')"></button>
             <button x-show="mode==='delete'" type="submit" :disabled="saving || mode!=='delete'" class="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50" x-text="saving ? 'Deleting…' : 'Delete record'"></button>
         </footer>
     </form>

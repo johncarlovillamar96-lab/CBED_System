@@ -42,7 +42,15 @@ class MtdController extends Controller
                 ->orWhereRaw("$owner LIKE ?", [$pattern])->orWhereRaw("$animalId LIKE ?", [$pattern])
                 ->orWhere('animal.tag_number', 'like', $pattern)->orWhere('mtd.remarks', 'like', $pattern));
         }
-        $mtdSummary = (clone $query)->selectRaw('COUNT(*) as records, COUNT(DISTINCT mtd.carabao_id) as animals, SUM(mtd.bulk_kg) as bulk')->first();
+        \App\Support\ModuleAnalytics::period($query, $request, 'mtd.test_date');
+        $moduleCharts = [
+            ['Average milk yield by month', \App\Support\ModuleAnalytics::monthly($query, 'mtd.test_date', 'AVG(mtd.milk_yield_liters)'), 'line', 'Liters'],
+            ['Tests by collection period', (clone $query)->selectRaw("COALESCE(mtd.collection_period, 'Unspecified') as period, COUNT(*) as records")
+                ->groupBy('period')->pluck('records', 'period')->all(), 'bar', 'Tests'],
+        ];
+        $mtdSummary = (clone $query)->selectRaw('COUNT(*) as records, COUNT(DISTINCT mtd.carabao_id) as animals, SUM(mtd.bulk_kg) as bulk, AVG(mtd.milk_yield_liters) as average_yield')->first();
+        $sortFields = array_diff($columns, ['actions', ...self::TEATS]);
+        \App\Support\ModuleAnalytics::sort($query, $request, array_combine($sortFields, $sortFields));
         $rows = $query->select('mtd.*', 'cooperative.cooperative_name')->selectRaw("$owner as farmer_name, $animalId as animal_identifier")
             ->orderByDesc('mtd.test_date')->orderByDesc('mtd.id')->paginate(TablePagination::size($request))->withQueryString();
         $rows->through($this->withTeatResults(...));
@@ -55,7 +63,7 @@ class MtdController extends Controller
             ->get(['id', 'farmer_id', 'animal_id', 'registry_number', 'tag_number', 'animal_name', 'mtd_missing_teats'])
             ->each(fn ($animal) => $animal->mtd_missing_teats = $this->decodeMissingTeats($animal->mtd_missing_teats));
 
-        return view('modules.index', compact('columns', 'rows', 'filters', 'mtdSummary', 'mtdCooperatives', 'mtdFarmers', 'mtdAnimals') + ['module' => 'mtd', 'moduleTitle' => 'Milk Test Day']);
+        return view('modules.index', compact('columns', 'rows', 'filters', 'mtdSummary', 'mtdCooperatives', 'mtdFarmers', 'mtdAnimals', 'moduleCharts') + ['module' => 'mtd', 'moduleTitle' => 'Milk Test Day']);
     }
 
     public function store(Request $request)

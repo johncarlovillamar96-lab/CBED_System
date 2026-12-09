@@ -1,50 +1,58 @@
 @extends('layouts.admin')
 
-@section('title', 'Activity Logs | CBED')
+@section('title', 'Monitoring Visits')
 @section('page-heading', 'Activity Logs')
+@section('workspaceBodyClass', 'dashboard-workspace')
+
+@include('partials.records-workspace-assets')
 
 @section('content')
-    <x-admin-page-header page="activity" title="Monitoring Visits" section="Activity Logs" description="Track saved monitoring visits and open reports to review or print.">
+<div class="dashboard-workspace records-workspace breeding-workspace private-farmer-workspace space-y-5">
+    <x-breeding-page-header title="Monitoring Visits" section="Activity Logs" breadcrumb="Monitoring Visits">
         @if (auth()->user()->isAdmin())
-            <a href="{{ route('ui.activity-logs') }}">System activity</a>
+            <a href="{{ route('ui.activity-logs') }}" class="dash-button">System Activity</a>
         @endif
-        <a href="{{ route('ui.monitoring') }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Monitoring</a>
-    </x-admin-page-header>
+        <a href="{{ route('ui.monitoring') }}" class="dash-button"><x-cbed-line-icon name="arrow-left" /> Monitoring</a>
+    </x-breeding-page-header>
 
-    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Saved visits">
-        <form method="get" action="{{ route('ui.activity-logs.monitoring') }}" data-auto-filters class="grid grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50 p-5 sm:grid-cols-2 lg:grid-cols-4">
-            <label class="text-xs font-semibold text-slate-700">Search cooperative or creator
-                <input type="search" name="report_search" value="{{ $filters['report_search'] ?? '' }}" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+    <section class="dash-card breeding-directory" aria-label="Saved visits">
+        <div class="dash-panel-heading pf-section-heading"><h2>Saved visits</h2></div>
+        <form method="get" action="{{ route('ui.activity-logs.monitoring') }}" data-auto-filters class="pf-toolbar breeding-toolbar">
+            <label class="pf-label breeding-search">Search cooperative or creator
+                <span class="records-search relative block">
+                    <x-cbed-line-icon name="search" />
+                    <input type="search" name="report_search" value="{{ $filters['report_search'] ?? '' }}" class="pf-input">
+                </span>
             </label>
-            <label class="text-xs font-semibold text-slate-700">Cooperative
-                <select name="cooperative_id" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <label class="pf-label">Cooperative
+                <select name="cooperative_id" class="pf-input">
                     <option value="">All cooperatives</option>
                     @foreach($cooperatives as $cooperative)
                         <option value="{{ $cooperative->id }}" @selected((string) ($filters['cooperative_id'] ?? '') === (string) $cooperative->id)>{{ $cooperative->cooperative_name }}</option>
                     @endforeach
                 </select>
             </label>
-            <label class="text-xs font-semibold text-slate-700">Visit date
-                <input type="date" name="visit_date" value="{{ $filters['visit_date'] ?? '' }}" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <label class="pf-label">Visit date
+                <input type="date" name="visit_date" value="{{ $filters['visit_date'] ?? '' }}" class="pf-input">
             </label>
-            <label class="text-xs font-semibold text-slate-700">Service
-                <select name="report_specification" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <label class="pf-label">Service
+                <select name="report_specification" class="pf-input">
                     <option value="">All services</option>
                     @foreach($specifications as $key => $label)
                         <option value="{{ $key }}" @selected(($filters['report_specification'] ?? '') === $key)>{{ $label }}</option>
                     @endforeach
                 </select>
             </label>
-            <label class="text-xs font-semibold text-slate-700">Availability
-                <select name="report_availability" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <label class="pf-label">Availability
+                <select name="report_availability" class="pf-input">
                     <option value="">All availability</option>
                     @foreach(['available' => 'Available', 'unavailable' => 'Unavailable'] as $key => $label)
                         <option value="{{ $key }}" @selected(($filters['report_availability'] ?? '') === $key)>{{ $label }}</option>
                     @endforeach
                 </select>
             </label>
-            <label class="text-xs font-semibold text-slate-700">Monitoring status
-                <select name="report_status" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <label class="pf-label">Monitoring status
+                <select name="report_status" class="pf-input">
                     <option value="">All statuses</option>
                     @foreach(['completed' => 'Completed', 'pending' => 'Pending', 'unavailable' => 'Unavailable'] as $key => $label)
                         <option value="{{ $key }}" @selected(($filters['report_status'] ?? '') === $key)>{{ $label }}</option>
@@ -52,21 +60,22 @@
                 </select>
             </label>
             <input type="hidden" name="per_page" value="{{ $reports->perPage() }}">
-            <div class="flex items-end gap-2 lg:col-span-2">
-                <x-reset-filters :href="route('ui.activity-logs.monitoring')" />
+            <div class="pf-actions records-tools">
+                <button type="submit" class="dash-button pf-primary">Apply Filters</button>
+                <a href="{{ route('ui.activity-logs.monitoring') }}" class="dash-button">Clear Filters</a>
             </div>
         </form>
 
-        <div class="overflow-x-auto">
-            <table class="w-full min-w-[750px] text-left text-sm">
-                <thead class="bg-[#103c60] text-xs uppercase text-white">
+        <div class="pf-table-scroll" role="region" aria-label="Saved visits table" tabindex="0">
+            <table data-mobile-table-disabled class="pf-table w-full min-w-[750px] text-left text-sm">
+                <thead class="text-xs uppercase tracking-wide">
                     <tr>
-                        <th scope="col" class="px-5 py-3">Visit date</th>
-                        <th scope="col" class="px-5 py-3">Cooperative / Association</th>
-                        <th scope="col" class="px-5 py-3">Total / Available / Unavailable</th>
-                        <th scope="col" class="px-5 py-3">Services</th>
-                        <th scope="col" class="px-5 py-3">Created by</th>
-                        <th scope="col" class="px-5 py-3 text-right">Actions</th>
+                        <th scope="col" class="pf-table-heading">Visit date</th>
+                        <th scope="col" class="pf-table-heading">Cooperative / Association</th>
+                        <th scope="col" class="pf-table-heading">Total / Available / Unavailable</th>
+                        <th scope="col" class="pf-table-heading">Services</th>
+                        <th scope="col" class="pf-table-heading">Created by</th>
+                        <th scope="col" class="pf-table-heading text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -78,11 +87,11 @@
                             <td class="px-5 py-3">{{ $report->service_labels->implode(', ') ?: '—' }}</td>
                             <td class="px-5 py-3">{{ $report->created_by_name ?: '—' }}</td>
                             <td class="whitespace-nowrap px-5 py-3 text-right">
-                                <a href="{{ route('ui.monitoring.reports.show', $report->id) }}" class="cbed-record-action cbed-record-action--view" aria-label="View report for {{ $report->cooperative_name }}" title="View report"><i class="fa-solid fa-eye" aria-hidden="true"></i></a>
+                                <a href="{{ route('ui.monitoring.reports.show', $report->id) }}" class="dash-button pf-action" aria-label="View report for {{ $report->cooperative_name }}" title="View report"><x-cbed-line-icon name="eye" /> View Report</a>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="px-5 py-10 text-center text-slate-500">No saved visits match the filters.</td></tr>
+                        <tr><td colspan="6" class="records-empty">No saved visits match the filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -90,4 +99,5 @@
 
         @include('partials.server-table-pagination', ['paginator' => $reports])
     </section>
+</div>
 @endsection

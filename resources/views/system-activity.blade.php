@@ -1,24 +1,56 @@
 @extends('layouts.admin')
 
 @section('title', 'Activity Logs')
+@section('workspaceBodyClass', 'dashboard-workspace')
+
+@include('partials.records-workspace-assets')
 
 @section('content')
-    <x-admin-page-header page="activity" title="Activity Logs" description="Review saved transactions and accomplishments.">
-        <a href="{{ route('ui.activity-logs.monitoring') }}"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Monitoring Visits</a>
-    </x-admin-page-header>
+<div class="dashboard-workspace records-workspace breeding-workspace private-farmer-workspace space-y-5">
+    <x-breeding-page-header section="Monitoring" breadcrumb="Activity Logs" title="Activity Logs">
+        <a href="{{ route('ui.activity-logs.monitoring') }}" class="dash-button"><x-cbed-line-icon name="calendar" /> Monitoring Visits</a>
+    </x-breeding-page-header>
 
-    @include('partials.activity-metrics')
+    @if ($errors->any())
+        <div class="records-notice" data-tone="error" role="alert">
+            <x-cbed-line-icon name="alert" />
+            <ul class="list-inside list-disc">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
-    <section aria-label="System activity" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <form method="get" action="{{ route('ui.activity-logs') }}" data-auto-filters class="grid gap-4 border-b border-slate-200 bg-slate-50 p-5 sm:grid-cols-2 lg:grid-cols-4">
-            @foreach (['from' => ['From date', 'date'], 'to' => ['To date', 'date'], 'year' => ['Year', 'number'], 'month' => ['Month (1-12)', 'number'], 'animal' => ['Animal ID', 'search'], 'search' => ['Search activity descriptions', 'search']] as $field => [$label, $type])
-                <label class="text-sm font-semibold">{{ $label }}
-                    <input type="{{ $type }}" name="{{ $field }}" value="{{ $filters[$field] ?? '' }}" @if($field === 'month') min="1" max="12" @elseif($field === 'year') min="1900" max="9998" @endif class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
+    <details class="dash-card p-4">
+        <summary class="cursor-pointer text-sm font-semibold text-[#002366]">Accomplishment reports</summary>
+        <dl class="mt-4 divide-y divide-slate-100 text-sm">
+            @foreach ($metrics as $label => $value)
+                <div class="flex items-center justify-between gap-3 py-2"><dt>{{ $label }}</dt><dd class="font-semibold tabular-nums">{{ number_format($value) }}</dd></div>
+            @endforeach
+        </dl>
+        @include('partials.activity-periods')
+    </details>
+
+    <section aria-label="System activity" class="dash-card breeding-directory">
+        <div class="dash-panel-heading pf-section-heading">
+            <h2>Saved transactions</h2>
+            <div class="pf-actions">
+                <button type="submit" form="activity-filters" class="dash-button" name="format" value="excel"><x-cbed-line-icon name="download" /> Export Excel</button>
+                <button type="submit" form="activity-filters" class="dash-button" name="format" value="print" formtarget="_blank"><x-cbed-line-icon name="printer" /> Printable Report</button>
+            </div>
+        </div>
+        <form id="activity-filters" method="get" action="{{ route('ui.activity-logs') }}" data-auto-filters class="pf-toolbar breeding-toolbar">
+            @foreach (['search' => ['Search activity descriptions', 'search'], 'from' => ['From date', 'date'], 'to' => ['To date', 'date'], 'year' => ['Year', 'number'], 'month' => ['Month (1-12)', 'number'], 'animal' => ['Animal ID', 'search']] as $field => [$label, $type])
+                <label @class(['pf-label', 'breeding-search' => $field === 'search'])>{{ $label }}
+                    @if ($type === 'search') <span class="records-search relative block"><x-cbed-line-icon name="search" /> @endif
+                    <input type="{{ $type }}" name="{{ $field }}" value="{{ $filters[$field] ?? '' }}" @if($field === 'month') min="1" max="12" @elseif($field === 'year') min="1900" max="9998" @endif class="pf-input">
+                    @if ($type === 'search') </span> @endif
                 </label>
             @endforeach
             @foreach (['user' => 'User', 'cooperative' => 'Cooperative', 'module' => 'Module', 'action' => 'Action', 'role' => 'Role', 'period' => 'Accomplishment period'] as $field => $label)
-                <label class="text-sm font-semibold">{{ $label }}
-                    <select name="{{ $field }}" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
+                <label class="pf-label">{{ $label }}
+                    <select name="{{ $field }}" class="pf-input">
                         @if ($field !== 'period')
                             <option value="">All</option>
                         @endif
@@ -28,21 +60,19 @@
                     </select>
                 </label>
             @endforeach
-            <div class="flex flex-wrap items-center gap-3 lg:col-span-4">
-                <x-reset-filters :href="route('ui.activity-logs')" />
-                <button class="rounded-lg border bg-white px-3 py-2 text-sm font-semibold" name="format" value="excel">Export Excel</button>
-                <button class="rounded-lg border bg-white px-3 py-2 text-sm font-semibold" name="format" value="print" formtarget="_blank">Printable Report</button>
+            <input type="hidden" name="per_page" value="{{ $entries->perPage() }}">
+            <div class="pf-actions records-tools">
+                <button type="submit" class="dash-button pf-primary">Apply Filters</button>
+                <a href="{{ route('ui.activity-logs') }}" class="dash-button">Clear Filters</a>
             </div>
         </form>
 
-        @include('partials.activity-periods')
-
-        <div class="overflow-x-auto">
-            <table class="w-full min-w-[54rem] text-left text-sm">
-                <thead class="bg-[#103c60] text-xs uppercase text-white">
+        <div class="pf-table-scroll" role="region" aria-label="System activity table" tabindex="0">
+            <table data-mobile-table-disabled class="pf-table w-full min-w-[68rem] text-left text-sm">
+                <thead class="text-xs uppercase tracking-wide">
                     <tr>
-                        @foreach (['No.', 'Date and time (Asia/Manila)', 'User', 'First Name', 'Last Name', 'Module', 'Action', 'Cooperative', 'Activity Description'] as $heading)
-                            <th scope="col" class="px-4 py-3">{{ $heading }}</th>
+                        @foreach (['No.', 'Date and time (Asia/Manila)', 'User', 'First Name', 'Last Name', 'Module', 'Action', 'Cooperative', 'Activity Description', 'Actions'] as $heading)
+                            <th scope="col" class="pf-table-heading">{{ $heading }}</th>
                         @endforeach
                     </tr>
                 </thead>
@@ -56,21 +86,24 @@
                             <td class="px-4 py-3">{{ $entry->actor_first_name ?: '—' }}</td>
                             <td class="px-4 py-3">{{ $entry->actor_last_name ?: '—' }}</td>
                             <td class="px-4 py-3">{{ $entry->module ?? 'System' }}</td>
-                            <td class="px-4 py-3">{{ $entry->action }}</td>
+                            <td class="px-4 py-3"><span class="breeding-badge {{ $entry->validation_failed ? 'is-pending' : ($entry->status >= 400 ? 'is-bad' : '') }}">{{ $entry->action }}</span></td>
                             <td class="px-4 py-3">{{ implode(', ', $details['cooperatives'] ?? []) ?: '—' }}</td>
-                            <td class="px-4 py-3">
+                            <td class="min-w-64 px-4 py-3">
                                 <div class="whitespace-pre-line">{{ $entry->activityDescription() }}</div>
-                                <button type="button" class="mt-1 block text-sm font-semibold text-blue-800 underline" aria-haspopup="dialog"
-                                    onclick="document.getElementById('activity-{{ $entry->id }}').showModal()">View Details</button>
+                            </td>
+                            <td class="whitespace-nowrap">
+                                <button type="button" class="dash-button pf-action" aria-label="View details for activity {{ $entry->id }}" aria-haspopup="dialog" aria-controls="activity-{{ $entry->id }}"
+                                    onclick="document.getElementById(this.getAttribute('aria-controls')).showModal()"><x-cbed-line-icon name="eye" /> View Details</button>
                                 @include('partials.activity-details')
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="px-5 py-10 text-center text-slate-500">No activity matches these filters.</td></tr>
+                        <tr><td colspan="10" class="records-empty">No activity matches these filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
         @include('partials.server-table-pagination', ['paginator' => $entries, 'filterParams' => $filters])
     </section>
+</div>
 @endsection

@@ -1,0 +1,17 @@
+.module-mobile-sort { display: none; }
+.module-kpi-long { font-size: clamp(1.75rem, 2.4vw, 2.35rem); }
+.module-workspace dialog { border: 1px solid var(--dash-border); border-radius: .9rem; }
+.module-workspace dialog :is(h2,h3) { color: var(--dash-navy); }
+.module-workspace dialog button.cbed-save-button {
+    background: var(--dash-navy); border-color: var(--dash-navy); color: var(--dash-white);
+}
+.module-workspace dialog button.cbed-save-button:hover:not(:disabled) { background: #163c77; }
+.module-bull-dialog { width: min(calc(100% - 2rem), 56rem); max-height: 92dvh; margin: auto; padding: 0; }
+.module-bull-dialog--narrow { width: min(calc(100% - 2rem), 28rem); }
+.module-bull-dialog > div { max-height: 92dvh; overflow: auto; }
+.module-bull-dialog::backdrop { background: rgb(2 6 23 / .6); }
+
+@media (max-width: 1023px) {
+    .module-workspace .pf-table-scroll:has(.cbed-mobile-table) { max-height: none; overflow: visible; scrollbar-gutter: auto; }
+    .module-mobile-sort { display: block; }
+}

@@ -9,10 +9,10 @@
     ];
 @endphp
 
-<dialog id="account-action" aria-labelledby="account-action-title" class="m-auto max-h-[90vh] w-11/12 max-w-lg overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60">
+<dialog id="account-action" aria-labelledby="account-action-title" class="pf-dialog m-auto w-11/12 max-w-lg p-0">
     <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
         <h2 id="account-action-title" class="text-xl font-bold text-[#12345a]">{{ ucfirst($action) }} Account</h2>
-        <a href="{{ $back }}" data-return-to-accounts aria-label="Close" class="rounded-md px-3 py-1 text-xl hover:bg-slate-100">&times;</a>
+        <a href="{{ $back }}" data-return-to-accounts aria-label="Close" class="cbed-close-button"><x-cbed-line-icon name="x" /></a>
     </header>
 
     @if ($action === 'view')
@@ -24,7 +24,7 @@
             <div><dt class="text-sm text-slate-500">Status</dt><dd class="font-semibold">{{ $selectedAccount->is_active ? 'Active' : 'Deactivated' }}</dd></div>
         </dl>
     @elseif ($action === 'edit')
-        <form method="POST" action="{{ route('signup.update', $selectedAccount, absolute: false) }}" class="space-y-4 p-6">
+        <form method="POST" action="{{ route('signup.update', $selectedAccount, absolute: false) }}" class="signup-form space-y-4 p-4 sm:p-6">
             @csrf
             @method('PUT')
             @if ($errors->accountEdit->any())
@@ -35,13 +35,13 @@
                 </ul>
             @endif
             @foreach ($fields as $field => [$label, $value, $type, $maxLength])
-                <label class="block text-sm font-semibold">{{ $label }}
+                <label class="pf-label">{{ $label }}
                     <input name="{{ $field }}" type="{{ $type }}" value="{{ $errors->accountEdit->any() && is_string(old($field)) ? old($field) : $value }}"
-                           required maxlength="{{ $maxLength }}" class="mt-1 block w-full rounded-lg border border-slate-300 p-2.5 font-normal">
+                           required maxlength="{{ $maxLength }}" class="pf-input">
                 </label>
             @endforeach
-            <label class="block text-sm font-semibold">Sex
-                <select name="sex" class="mt-1 block w-full rounded-lg border border-slate-300 p-2.5 font-normal">
+            <label class="pf-label">Sex
+                <select name="sex" class="pf-input">
                     <option value="">Not specified</option>
                     @foreach (\App\Models\User::SEX_OPTIONS as $value => $label)
                         <option value="{{ $value }}" @selected(($errors->accountEdit->any() ? old('sex') : $selectedAccount->sex) === $value)>{{ $label }}</option>
@@ -52,34 +52,34 @@
                 <p class="text-sm"><strong>Role</strong> {{ $roleLabel }}</p>
                 <input type="hidden" name="role" value="{{ $selectedAccount->role }}">
             @else
-                <label class="block text-sm font-semibold">Role
-                    <select name="role" required class="mt-1 block w-full rounded-lg border border-slate-300 p-2.5 font-normal">
+                <label class="pf-label">Role
+                    <select name="role" required class="pf-input">
                         @foreach ($roles as $value => $label)
                             <option value="{{ $value }}" @selected(($errors->accountEdit->any() ? old('role') : $selectedAccount->role) === $value)>{{ $label }}</option>
                         @endforeach
                     </select>
                 </label>
-                <label class="block text-sm font-semibold">Status
+                <label class="pf-label">Status
                     @php($active = (string) old('is_active', (int) $selectedAccount->is_active))
-                    <select name="is_active" required class="mt-1 block w-full rounded-lg border border-slate-300 p-2.5 font-normal">
+                    <select name="is_active" required class="pf-input">
                         <option value="1" @selected($active === '1')>Active</option>
                         <option value="0" @selected($active === '0')>Deactivated</option>
                     </select>
                 </label>
             @endif
             <div class="flex justify-end gap-2 border-t border-slate-200 pt-4">
-                <a href="{{ $back }}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Cancel</a>
-                <button type="submit" class="cbed-save-button">Save Changes</button>
+                <a href="{{ $back }}" class="dash-button">Cancel</a>
+                <button type="submit" class="dash-button pf-primary">Save Changes</button>
             </div>
         </form>
     @else
-        <form method="POST" action="{{ route('signup.destroy', $selectedAccount, absolute: false) }}" class="space-y-4 p-6">
+        <form method="POST" action="{{ route('signup.destroy', $selectedAccount, absolute: false) }}" class="signup-form space-y-4 p-4 sm:p-6">
             @csrf
             @method('DELETE')
             <p class="break-words">Delete <strong>{{ $selectedAccount->name }}</strong> ({{ $selectedAccount->email }})? This permanently removes the account.</p>
             <div class="flex justify-end gap-2 border-t border-slate-200 pt-4">
-                <a href="{{ $back }}" autofocus class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Cancel</a>
-                <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800">Delete Account</button>
+                <a href="{{ $back }}" autofocus class="dash-button">Cancel</a>
+                <button type="submit" class="dash-button pf-danger">Delete Account</button>
             </div>
         </form>
     @endif

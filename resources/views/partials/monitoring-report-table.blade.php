@@ -1,20 +1,20 @@
-<table class="monitoring-report-grid w-full min-w-[1500px] border-collapse text-sm">
-    <thead class="bg-slate-100 text-center text-xs font-semibold text-slate-700">
+<table @if(isset($tbodyId)) data-mobile-table-disabled @endif class="monitoring-report-grid w-full min-w-[1500px] text-sm {{ isset($tbodyId) ? 'pf-table' : 'border-collapse' }}">
+    <thead class="{{ isset($tbodyId) ? 'text-center text-xs uppercase tracking-wide' : 'bg-slate-100 text-center text-xs font-semibold text-slate-700' }}">
         <tr>
-            <th rowspan="2" scope="col" class="border px-3 py-2">No.</th>
-            <th rowspan="2" scope="col" class="border px-3 py-2">Farmer</th>
-            <th rowspan="2" scope="col" class="border px-3 py-2">Animal ID</th>
-            <th rowspan="2" scope="col" class="border px-3 py-2">BCS</th>
-            <th colspan="3" scope="colgroup" class="border px-3 py-2">Calf Monitoring</th>
-            <th colspan="4" scope="colgroup" class="border px-3 py-2">Breeding</th>
-            <th rowspan="2" scope="col" class="border px-3 py-2">Health and Nutrition</th>
-            <th colspan="3" scope="colgroup" class="border px-3 py-2">Other Services</th>
-            <th rowspan="2" scope="col" class="border px-3 py-2">Monitoring Date</th>
-            <th rowspan="2" scope="col" class="border px-3 py-2">Remarks</th>
+            <th rowspan="2" scope="col" class="pf-table-heading border px-3 py-2">No.</th>
+            <th rowspan="2" scope="col" class="pf-table-heading border px-3 py-2">Farmer</th>
+            <th rowspan="2" scope="col" class="pf-table-heading border px-3 py-2">Animal ID</th>
+            <th rowspan="2" scope="col" class="pf-table-heading border px-3 py-2">BCS</th>
+            <th colspan="3" scope="colgroup" class="pf-table-heading border px-3 py-2">Calf Monitoring</th>
+            <th colspan="4" scope="colgroup" class="pf-table-heading border px-3 py-2">Breeding</th>
+            <th rowspan="2" scope="col" class="pf-table-heading border px-3 py-2">Health and Nutrition</th>
+            <th colspan="3" scope="colgroup" class="pf-table-heading border px-3 py-2">Other Services</th>
+            <th rowspan="2" scope="col" class="pf-table-heading border px-3 py-2">Monitoring Date</th>
+            <th rowspan="2" scope="col" class="pf-table-heading border px-3 py-2">Remarks</th>
         </tr>
         <tr>
             @foreach (['Last Calving', 'Sex', 'AI / NM', 'PD', 'Type of Estrus', 'AI / NM', 'Sire ID', 'Ear Tagging', 'Bolus', 'Flashing'] as $heading)
-                <th scope="col" class="border px-3 py-2">{{ $heading }}</th>
+                <th scope="col" class="pf-table-heading border px-3 py-2">{{ $heading }}</th>
             @endforeach
         </tr>
     </thead>

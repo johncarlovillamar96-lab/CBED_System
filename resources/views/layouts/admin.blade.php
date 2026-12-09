@@ -455,14 +455,14 @@
                 @include('partials.calf-drop-notifications')
             @endunless
 
-            @if (session('success') && !request()->routeIs('signup') && !in_array($module ?? null, ['mtd', 'exits'], true))
+            @if (!View::hasSection('customWorkspaceFlash') && session('success') && !request()->routeIs('signup') && !in_array($module ?? null, ['mtd', 'exits'], true))
                 <div class="mb-5 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
                     <i class="fa-solid fa-circle-check text-lg"></i>
                     <span>{{ session('success') }}</span>
                 </div>
             @endif
 
-            @if (session('error'))
+            @if (!View::hasSection('customWorkspaceFlash') && session('error'))
                 <div class="mb-5 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
                     <i class="fa-solid fa-circle-exclamation text-lg"></i>
                     <span>{{ session('error') }}</span>

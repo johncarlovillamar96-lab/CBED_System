@@ -1,0 +1,46 @@
+.monitoring-page [x-cloak] { display: none !important; }
+.monitoring-page :is(.filter-input, .form-input) {
+    width: 100%;
+    padding: .5rem .7rem;
+    border: 1px solid var(--dash-border);
+    border-radius: .55rem;
+    background: var(--dash-white);
+    color: var(--dash-ink);
+}
+.monitoring-page :is(.filter-input, .form-input):focus { border-color: var(--dash-navy); }
+.monitoring-page :is(.pf-table-scroll, [role="region"]):focus-visible {
+    outline: 2px solid var(--dash-navy);
+    outline-offset: -2px;
+}
+.monitoring-page .monitoring-display-scroll thead,
+.monitoring-page .monitoring-entry-scroll thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+.monitoring-page :is(.monitoring-display-scroll, .monitoring-entry-scroll) .pf-table-heading { position: static; }
+.monitoring-page .monitoring-display-scroll th[scope="colgroup"] { border-inline: 1px solid var(--dash-border); }
+.monitoring-page .monitoring-display-scroll tbody td { padding: .75rem 1rem; border-color: var(--dash-border); vertical-align: top; }
+.monitoring-page .monitoring-display-scroll tbody tr:nth-child(even) { background: var(--dash-white); }
+.monitoring-page .monitoring-entry-scroll .pf-input { margin: 0; }
+.monitoring-page .monitoring-service-button { min-width: 0; min-height: 2.75rem; white-space: normal; line-height: 1.25; }
+.monitoring-page .monitoring-service-button.is-recorded { background: var(--dash-surface); color: var(--dash-navy); }
+.monitoring-page .monitoring-service-button:hover:not(:disabled) { border-color: var(--dash-navy); }
+.monitoring-page #health-editor > div { border: 1px solid var(--dash-border); border-radius: .9rem; }
+.monitoring-page dialog :is(input:not([type="checkbox"], [type="radio"]), select, textarea),
+.monitoring-saved-report :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    border-color: var(--dash-border);
+    border-radius: .55rem;
+    color: var(--dash-ink);
+}
+.monitoring-page :is(dialog, [role="dialog"]) :is(h2, h3) { color: var(--dash-navy); }
+.monitoring-page :is(dialog, [role="dialog"]) button.cbed-save-button,
+.monitoring-page #saved-monitoring-form button.cbed-save-button {
+    background: var(--dash-navy); border-color: var(--dash-navy); color: var(--dash-white);
+}
+.monitoring-page :is(dialog, [role="dialog"]) button.cbed-save-button:hover:not(:disabled),
+.monitoring-page #saved-monitoring-form button.cbed-save-button:hover:not(:disabled) { background: #163c77; }
+
+@media (max-width: 1023px) {
+    .monitoring-page .monitoring-entry-scroll:has(.cbed-mobile-table) { max-height: none; overflow: visible; scrollbar-gutter: auto; }
+}
