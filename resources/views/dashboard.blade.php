@@ -243,8 +243,8 @@
     <div class="dash-charts-primary">
         <section class="dash-card dash-panel" aria-labelledby="cooperative-milk-title">
             <div class="dash-panel-heading"><div><h2 id="cooperative-milk-title">Milk production by cooperative</h2><p class="dash-muted">Annual totals for {{ $milkYear }}</p></div></div>
-            <div class="dash-table-wrap dash-cooperative-table">
-                <table class="dash-table">
+            <div class="dash-table-wrap overflow-x-auto">
+                <table @if ($cooperativeMilk->count() > \App\Support\TablePagination::DEFAULT_SIZE) data-table-pagination @endif class="dash-table">
                     <thead><tr><th scope="col">Cooperative</th><th scope="col">{{ $milkYear }} Total (L)</th></tr></thead>
                     <tbody>
                         @forelse ($cooperativeMilk as $cooperative)

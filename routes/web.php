@@ -75,8 +75,12 @@ foreach (array_keys(AgriculturalContactController::DIRECTORIES) as $role) {
     Route::post('/'.$role, [AgriculturalContactController::class, 'store'])
         ->defaults('role', $role)->middleware(['auth', 'workspace:admin'])->name('ui.'.$role.'.store');
 }
+Route::get('/private-farmers/print', [AgriculturalContactController::class, 'index'])
+    ->defaults('role', 'private-farmers')->middleware(['auth', 'workspace'])->name('ui.private-farmers.print-table');
 Route::get('/private-farmers/{contact}', [AgriculturalContactController::class, 'privateFarmerProfile'])
     ->whereNumber('contact')->middleware(['auth', 'workspace'])->name('ui.private-farmers.profile');
+Route::get('/private-farmers/{contact}/print', [AgriculturalContactController::class, 'printPrivateFarmerSummary'])
+    ->whereNumber('contact')->middleware(['auth', 'workspace'])->name('ui.private-farmers.print');
 Route::post('/private-farmers/{contact}/import', [AgriculturalContactController::class, 'importPrivateFarmerWorkbook'])
     ->whereNumber('contact')->middleware(['auth', 'workspace:admin'])->name('ui.private-farmers.import');
 Route::match(['post', 'patch', 'delete'], '/private-farmers/{contact}/records/{tab}', [AgriculturalContactController::class, 'storePrivateFarmerRecord'])
@@ -118,6 +122,13 @@ Route::middleware(['auth', 'workspace'])->patch('/fhpr/{id}/dry-off-date', [Modu
 Route::middleware(['auth', 'workspace'])->get('/bcs', [ModuleController::class, 'index'])->defaults('module', 'bcs')->name('ui.bcs');
 Route::middleware(['auth', 'workspace'])->get('/milk', [ModuleController::class, 'index'])->defaults('module', 'milk')->name('ui.milk');
 Route::middleware(['auth', 'workspace'])->post('/milk', [ModuleController::class, 'storeMilkProduction'])->name('milk.production.store');
+Route::middleware(['auth', 'workspace:admin'])->group(function () {
+    Route::get('/milk/import-cbed', [\App\Http\Controllers\MilkCbedImportController::class, 'show'])->name('milk.cbed-import.show');
+    Route::post('/milk/import-cbed/preview', [\App\Http\Controllers\MilkCbedImportController::class, 'preview'])->name('milk.cbed-import.preview');
+    Route::post('/milk/import-cbed', [\App\Http\Controllers\MilkCbedImportController::class, 'store'])->name('milk.cbed-import.store');
+    Route::get('/milk/import-cbed/reviews/{review?}', [\App\Http\Controllers\MilkCbedImportController::class, 'reviews'])->whereNumber('review')->name('milk.cbed-import.reviews');
+    Route::post('/milk/import-cbed/reviews/{review}', [\App\Http\Controllers\MilkCbedImportController::class, 'resolve'])->whereNumber('review')->name('milk.cbed-import.resolve');
+});
 Route::middleware(['auth', 'workspace'])->get('/mtd', [MtdController::class, 'index'])->name('ui.mtd');
 Route::middleware(['auth', 'workspace'])->post('/mtd', [MtdController::class, 'store'])->name('mtd.store');
 Route::middleware(['auth', 'workspace'])->put('/mtd/{record}', [MtdController::class, 'update'])->whereNumber('record')->name('mtd.update');

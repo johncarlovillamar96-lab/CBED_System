@@ -10,10 +10,21 @@ use Carbon\Carbon;
 use App\Support\AnimalClassification;
 use App\Support\HealthWorksheetMapping;
 use App\Support\InventoryBolusApplication;
+use App\Support\MilkProductionRecords;
 use App\Support\MonitoringCalendar;
 use App\Support\MonitoringReportTable;
 use App\Support\FhprCsv;
 class ModuleController extends Controller {
+ private const MILK_SOURCES = [
+     'cooperative' => 'Cooperative',
+     'private-farmers' => 'Private Farmer',
+     'milk-contacts' => 'Milk Collector / Producer',
+ ];
+ private const MILK_CONTACT_ROLES = [
+     'private-farmers' => ['private-farmers'],
+     'milk-contacts' => ['milk-collectors', 'milk-producers'],
+ ];
+ private const MILK_SOURCE_SQL = "COALESCE(CASE WHEN JSON_VALID(record.source_data) THEN JSON_UNQUOTE(JSON_EXTRACT(record.source_data, '$.milk_source')) END, 'cooperative')";
  private array $map=['farmers'=>'farmers','cooperatives'=>'cooperatives','carabaos'=>'carabaos','mating'=>'mating_records','fhpr'=>'fhpr_records','calves'=>'calves','milk'=>'milk_records','mtd'=>'mtd_records','health'=>'health_records','bcs'=>'bcs_records','nature-of-exit'=>'nature_of_exits','exits'=>'nature_of_exits','semen-bulls'=>'semen_bulls','semen-usage'=>'semen_usage','meat'=>'cooperative_product_records','manure'=>'cooperative_product_records'];
  private function table($m){abort_unless(isset($this->map[$m]),404);return $this->map[$m];}
  public function monitoring(Request $request, bool $countOnly = false){
@@ -32,7 +43,6 @@ class ModuleController extends Controller {
      $previousMonth=$monthStart->copy()->subMonth()->format('Y-m');$nextMonth=$monthStart->copy()->addMonth()->format('Y-m');
      // Read-only 2026 integration across the existing monitoring destination tables.
      $reportYear=(int)$request->query('year',2026);if($reportYear<2000||$reportYear>2100)$reportYear=2026;$yearStart=sprintf('%04d-01-01',$reportYear);$yearEnd=sprintf('%04d-12-31',$reportYear);$calendarStart='2026-01-01';$calendarEnd='2026-12-31';$fetchStart=min($yearStart,$calendarStart);$fetchEnd=max($yearEnd,$calendarEnd);$monitoringModules=['calf_monitoring'=>collect(),'breeding'=>collect(),'health_nutrition'=>collect(),'other_services'=>collect()];$calendarEvents=collect();$breedingHistoryRecords=collect();
-     $latestReportVisits = [];
      $monitoringExits = collect();
      $standaloneDiagnoses = [];
      if($hasReportsTable){
@@ -64,10 +74,6 @@ class ModuleController extends Controller {
                              'exit_date' => $exit['exit_date'] ?? null,
                              'nature' => $exit['nature_of_exit'],
                          ]);
-                     }
-                     $visit = [$report->report_date, $detail->updated_at ?? $report->updated_at ?? ''];
-                     if ($detail->carabao_id && $visit > ($latestReportVisits[$detail->carabao_id] ?? ['', ''])) {
-                         $latestReportVisits[$detail->carabao_id] = $visit;
                      }
                  }
              }
@@ -135,7 +141,8 @@ class ModuleController extends Controller {
       if(Schema::hasTable('bcs_records')){$bcsRecords=DB::table('bcs_records')->whereNotNull('record_date')->whereNotNull('body_condition_score')->orderByDesc('record_date')->orderByDesc('id')->get(['carabao_id','registry_number','record_date','body_condition_score']);foreach($bcsRecords as $bcs){$lookup=$animalLookup[mb_strtolower((string)($bcs->carabao_id??''))]??$animalLookup[mb_strtolower((string)($bcs->registry_number??''))]??[];$rowKey=$lookup['row_key']??null;if($rowKey!==null&&isset($consolidated[$rowKey])&&$consolidated[$rowKey]['bcs']===null){$consolidated[$rowKey]['bcs']=$bcs->body_condition_score;$consolidated[$rowKey]['bcs_date']=$bcs->record_date;}}}
       foreach($breedingHistoryRecords as $history){$lookup=$animalLookup[mb_strtolower((string)($history->animal_id??''))]??$animalLookup[mb_strtolower((string)($history->bolus_id??''))]??[];$rowKey=$lookup['row_key']??null;if(!$rowKey||!isset($consolidated[$rowKey]))continue;$detail=(array)($history->details??[]);$source=json_decode((string)($detail['source_data']??''),true)?:[];$fields=$source['mating_api_fields']??$source['monitoring_fields']??[];$consolidated[$rowKey]['_breedingHistory'][]=['date'=>$history->date,'method'=>$detail['mating_type']??null,'sire_id'=>$history->sire_id??null,'sire_name'=>$history->sire_name??null,'estrus'=>$fields['estrus_type']??null,'technician'=>$detail['technician']??null];}
      foreach($monitoringModules as $category=>$items)foreach($items as $item){
-         if(empty($item->date)||$item->date<$yearStart||$item->date>$yearEnd)continue;
+         $activityDate = $item->monitoring_date ?? $item->date;
+         if (empty($item->date) || $activityDate < $yearStart || $activityDate > $yearEnd || $item->service === 'Nature of Exit') continue;
          $isCalf=$category==='calf_monitoring';$identity=(string)($isCalf?($item->dam_id??$item->animal_id??''):($item->animal_id??$item->bolus_id??''));
          $aliases=array_filter([$identity,(string)($item->animal_id??''),(string)($item->bolus_id??'')]);$lookup=[];foreach($aliases as $alias){$lookup=$animalLookup[mb_strtolower($alias)]??[];if($lookup)break;}
          $inventory=$lookup['inventory']??null;if(!$inventory)continue;$farmerName=($item->farmer_name??null)?:($lookup['farmer_name']??'');$cooperativeName=($item->cooperative_name??null)?:($lookup['cooperative_name']??'');
@@ -144,7 +151,9 @@ class ModuleController extends Controller {
          if(!isset($consolidated[$rowKey]))$consolidated[$rowKey]=['cooperative'=>$cooperativeName?:'N/A','farmer'=>$farmerName?:'N/A','animal_id'=>$identity?:'N/A','birth_date'=>$inventory->birth_date??null,'breed'=>$inventory->breed??null,'dam_breed'=>$inventory->dam_breed??null,'sex'=>$inventory->sex??null,'bcs'=>null,'bcs_date'=>null,'bolus_id'=>$item->bolus_id??$inventory->bolus_id??null,'calf'=>null,'breeding'=>null,'health'=>[],'other'=>[],'monitoring_date'=>null,'monitoring_date_is_visit'=>false,'remarks'=>[],'remarks_date'=>null,'availability'=>$animalOut?'Out':'Unavailable','_search'=>[]];
          $row=&$consolidated[$rowKey];if($animalOut)$row['availability']='Out';elseif($row['availability']!=='Out')$row['availability']='Available';
          $detail=$item->details??[];$detail=is_object($detail)?(array)$detail:(is_array($detail)?$detail:[]);$data=$detail['monitoring_fields']??$detail;
+         $hasService = false;
          if($category==='calf_monitoring'){
+             $hasService = true;
              $candidate=['date'=>$item->date,'monitoring_date'=>$item->monitoring_date??$data['monitoring_date']??null,'sex'=>$data['sex']??null,'outcome'=>$item->birth_outcome??$data['birth_outcome']??null,'method'=>$item->mating_method??$data['mating_method']??$data['nm_ai']??null,'sire_id'=>$item->sire_id??$data['sire_id']??null,'sire_name'=>$item->sire_name??$data['sire_name']??null,'calf_id'=>$item->calf_id??$data['calf_id']??($item->dam_id?$item->animal_id:null),'dam_id'=>$item->dam_id??$data['dam_id']??null,'dam_name'=>$item->dam_name??$data['dam_name']??null];
              if(!$row['calf']||($candidate['date']??'')>=($row['calf']['date']??''))$row['calf']=$candidate;
              if(!empty($candidate['monitoring_date']))$row['calf']['monitoring_date']=$candidate['monitoring_date'];
@@ -153,14 +162,16 @@ class ModuleController extends Controller {
              $candidate=['date'=>$item->date,'monitoring_date'=>$item->monitoring_date??$fields['record_date']??null,'pd'=>$item->pregnancy_status??$detail['pregnancy_result']??$fields['pregnancy_status']??null,'pd_date'=>$detail['pregnancy_check_date']??$fields['pd_date']??null,'estrus'=>$detail['estrus_type']??$fields['estrus_type']??null,'method'=>$detail['mating_type']??$fields['method']??null,'sire_id'=>$item->sire_id??$detail['bull_id']??$fields['semen_bull_id']??null,'sire_name'=>$item->sire_name??null,'technician'=>$detail['technician']??$fields['technician']??null];
              if(!$row['breeding']||($candidate['date']??'')>=($row['breeding']['date']??''))$row['breeding']=$candidate;
              $visitDate = $candidate['monitoring_date'] ?: $candidate['date'];
-             if ($candidate['date'] >= ($row['_visit_breeding'][$visitDate]['date'] ?? '')) {
+             $hasService = collect([$candidate['method'], $candidate['estrus'], $candidate['sire_id']])
+                 ->contains(MonitoringReportTable::isRecordedService(...));
+             if ($hasService && $candidate['date'] >= ($row['_visit_breeding'][$visitDate]['date'] ?? '')) {
                  $row['_visit_breeding'][$visitDate] = $candidate;
              }
-             if (filled($candidate['pd']) && filled($candidate['pd_date'])) {
+             if (MonitoringReportTable::isRecordedService($candidate['pd']) && filled($candidate['pd_date'])
+                 && $candidate['pd_date'] >= $yearStart && $candidate['pd_date'] <= $yearEnd) {
                  $row['_visit_pd'][$candidate['pd_date']] = $candidate['pd'];
              }
          }else{
-             $categoryDate=$item->monitoring_date??$item->date;if($category==='health_nutrition'&&$categoryDate)$row['health_monitoring_date']=max(array_filter([$row['health_monitoring_date'],$categoryDate]));if($category==='other_services'&&$categoryDate)$row['other_monitoring_date']=max(array_filter([$row['other_monitoring_date'],$categoryDate]));
                $serviceName=(string)($item->service??'');$serviceLines=[];
                foreach(($data['services']??[]) as $service){if(!is_array($service)||isset($service['selected'])&&!filter_var($service['selected'],FILTER_VALIDATE_BOOLEAN))continue;$isOther=($service['type']??'')==='Other Services';$name=$isOther?($service['other_service_name']??'Other Services'):($service['type']??$service['other_service_name']??'');if($name!=='')$serviceLines[]=['name'=>$name,'dosage'=>$service['dosage_ml']??null,'bolus_number'=>$service['bolus_number']??null,'is_other'=>$isOther];}
              if ($serviceLines === []) {
@@ -168,6 +179,12 @@ class ModuleController extends Controller {
                  foreach ($recordedNames ?: preg_split('/\s*,\s*/', $serviceName) as $name) {
                      if ($name !== '') $serviceLines[] = ['name' => $name, 'dosage' => null];
                  }
+             }
+             $serviceLines = array_filter($serviceLines, fn ($line) => MonitoringReportTable::isRecordedService($line['name']));
+             $hasService = $serviceLines !== [];
+             if ($hasService && in_array($category, ['health_nutrition', 'other_services'], true)) {
+                 $dateField = $category === 'health_nutrition' ? 'health_monitoring_date' : 'other_monitoring_date';
+                 $row[$dateField] = max($row[$dateField] ?? '', $activityDate);
              }
                foreach($serviceLines as $serviceLine){$name=trim($serviceLine['name']);$field=null;$target=null;if(preg_match('/blood\s*collection|\bBC\b/i',$name)){$target='health';$field='blood_collection';}elseif(preg_match('/fecalysis|\bFS\b/i',$name)){$target='health';$field='fecalysis';}elseif(preg_match('/vaccin|\bVac\b/i',$name)){$target='health';$field='vaccine';}elseif(preg_match('/de.?worm/i',$name)){$target='health';$field='deworming';}elseif(preg_match('/vitamin|vi.?supp/i',$name)){$target='health';$field='vi_supp';}elseif(preg_match('/uterine.?flush|flush/i',$name)){$target='health';$field='flushing';}elseif(preg_match('/ear.?tag/i',$name)){$target='other';$field='ear_tagging';}elseif(preg_match('/bolus/i',$name)){$target='other';$field='bolus';}elseif(($serviceLine['is_other']??false)||($item->record_category??null)==='other_services'||preg_match('/recruit|milking|forage|animal visit|monitoring|other service/i',$name)){$target='other';$field='other:'.Str::slug($name);}elseif($name!==''){$target='health';$field='health:'.Str::slug($name);}if(!$field)continue;$value=!empty($serviceLine['dosage'])?$serviceLine['dosage'].' mL':$name;if(preg_match('/ear.?tag/i',$name))$value=$data['tag_number']??$data['tag_no']??$data['ear_tag_number']??'Done';elseif(preg_match('/bolus/i',$name))$value=$serviceLine['bolus_number']??$data['bolus_id']??'Done';$record=['date'=>$item->date,'visit_date'=>$item->monitoring_date??$item->date,'name'=>$name,'category'=>$category,'dosage'=>$serviceLine['dosage']??null,'value'=>$value,'text'=>trim($item->date.' · '.$name.(!empty($serviceLine['dosage'])?' · '.$serviceLine['dosage'].' mL':'').(!empty($item->treatment)?' · '.$item->treatment:''))];if(empty($row[$target][$field])||$record['date']>=$row[$target][$field]['date'])$row[$target][$field]=$record;
                    $visitDate = $record['visit_date'];
@@ -178,9 +195,8 @@ class ModuleController extends Controller {
                }
          }
          if(!empty($item->remarks)&&(!$row['remarks_date']||($item->monitoring_date??$item->date)>=$row['remarks_date'])){$row['remarks_date']=$item->monitoring_date??$item->date;$row['remarks']=[(string)$item->remarks];}elseif(!empty($item->remarks)&&($item->monitoring_date??$item->date)===$row['remarks_date'])$row['remarks'][]=(string)$item->remarks;
-         $activityDate = $item->monitoring_date ?? $item->date;
          $savedAt = $item->saved_at ?? $detail['updated_at'] ?? $detail['created_at'] ?? '';
-         if ($activityDate && [$activityDate, $savedAt] >= [$row['monitoring_date'] ?? '', $row['monitoring_saved_at'] ?? '']) {
+         if ($hasService && [$activityDate, $savedAt] >= [$row['monitoring_date'] ?? '', $row['monitoring_saved_at'] ?? '']) {
              $row['monitoring_date'] = $activityDate;
              $row['monitoring_saved_at'] = $savedAt;
              $row['monitoring_date_is_visit'] = ! empty($item->monitoring_date);
@@ -196,11 +212,6 @@ class ModuleController extends Controller {
              $exitDate = $exit['exit_date'] ? ' (' . Carbon::parse($exit['exit_date'])->format('d-M-y') . ')' : '';
              $row['remarks'][] = 'Nature of Exit: ' . $exit['nature'] . $exitDate;
          }
-         $visit = $latestReportVisits[$inventoryId] ?? null;
-         if ($visit && $visit >= [$row['monitoring_date'] ?? '', $row['monitoring_saved_at'] ?? '']) {
-             [$row['monitoring_date'], $row['monitoring_saved_at']] = $visit;
-             $row['monitoring_date_is_visit'] = true;
-         }
          foreach ($standaloneDiagnoses[$inventoryId] ?? [] as $visitDate => $diagnosis) {
              $row['_visit_pd'][$visitDate] = $diagnosis['result'];
              $row['_visit_pd_date'][$visitDate] = $diagnosis['date'];
@@ -208,6 +219,12 @@ class ModuleController extends Controller {
                  && $diagnosis['date'] >= ($pregnancyChecks[$inventoryId]['date'] ?? '')) {
                  $pregnancyChecks[$inventoryId] = $diagnosis;
              }
+         }
+         $assessmentDate = max([...array_keys($row['_visit_pd'] ?? []), $row['bcs_date'] ?? '']);
+         if ($assessmentDate >= $yearStart && $assessmentDate <= $yearEnd && $assessmentDate > ($row['monitoring_date'] ?? '')) {
+             $row['monitoring_date'] = $assessmentDate;
+             $row['monitoring_saved_at'] = '';
+             $row['monitoring_date_is_visit'] = true;
          }
          $pregnancyCheck=$inventoryId?($pregnancyChecks[$inventoryId]??[]):[];$classification=AnimalClassification::classify(['sex'=>$row['sex']??null,'birth_date'=>$row['birth_date']??null,'inventory_classification'=>$inventoryClassifications[$key]??null,'last_calving_date'=>$inventoryId?($calvingDates[$inventoryId]??null):null,'dry_off_date'=>$inventoryId?($dryOffDates[$inventoryId]??null):null,'pregnancy_result'=>$pregnancyCheck['result']??null,'pregnancy_date'=>$pregnancyCheck['date']??null,'as_of'=>$gipReportingDate,'dryoff_review_dim'=>$dryOffReviewDim]);$row=array_merge($row,$classification);$labels=[];$visitDate=$row['monitoring_date']??null;
       foreach(($row['health']??[]) as $entry){if(($entry['visit_date']??$entry['date']??null)!==$visitDate)continue;$name=mb_strtolower((string)($entry['name']??''));$label=$entry['name']??'';if(preg_match('/de.?worm/',$name))$label='DW';elseif(preg_match('/vitamin|mineral|vi.?supp/',$name))$label='VS';elseif(preg_match('/fecalysis|\bfs\b/',$name))$label='FS';elseif(preg_match('/vaccin/',$name))$label='Vac';elseif(preg_match('/flush/',$name))$label='UF';$labels[]=$label;}
@@ -279,7 +296,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
                  && ($classification === '' || $classificationKey($row['classification'] ?? null) === $classification);
          })->count();
      }
-     $consolidatedRows = $consolidatedRows->sortBy([
+     $consolidatedRows = $consolidatedRows->filter(fn ($row) => filled($row['monitoring_date']))->sortBy([
          ['monitoring_date', 'desc'], ['monitoring_saved_at', 'desc'], ['animal_id', 'asc'],
      ])->values();
       if($request->query('table_export')==='xlsx'){$exportRows=$consolidatedRows->values();$spreadsheet=new \PhpOffice\PhpSpreadsheet\Spreadsheet();$sheet=$spreadsheet->getActiveSheet();$sheet->setTitle('Animal Monitoring');$sheet->fromArray(['No.','Name of Farmer'],null,'A1');$sheet->setCellValue('C1','Animal Information');$sheet->mergeCells('C1:F1');$sheet->setCellValue('G1','Calf Monitoring');$sheet->mergeCells('G1:K1');$sheet->setCellValue('L1','Breeding');$sheet->mergeCells('L1:Q1');$sheet->setCellValue('R1','Health and Nutrition');$sheet->mergeCells('R1:X1');$sheet->setCellValue('Y1','Other Services');$sheet->mergeCells('Y1:AB1');$sheet->fromArray(['Latest Monitoring Date','Remarks'],null,'AC1');$sheet->mergeCells('A1:A2');$sheet->mergeCells('B1:B2');$sheet->mergeCells('AC1:AC2');$sheet->mergeCells('AD1:AD2');$headers=['Animal ID','Date of Birth','Dam Breed','BCS','Last Calving','Calf Sex','Breeding Method','Sire ID','Monitoring Date','PD','Type of Estrus','Breeding Method','Sire ID','Breeding Date','Monitoring Date','BCS','Fecalysis (FS)','Vaccination','Deworming','Vitamins','Uterine Flushing','Monitoring Date','Ear Tagging','Bolus','Other Service','Monitoring Date'];$sheet->fromArray($headers,null,'C2');$date=fn($value)=>$value?Carbon::parse($value)->format('F j, Y'):'–';foreach($exportRows as $index=>$row){$health=$row['health'];$other=$row['other'];$otherList=collect($other)->reject(fn($value,$key)=>in_array($key,['ear_tagging','bolus'],true))->pluck('name')->unique()->implode(', ');$values=[$index+1,$row['farmer'],$row['animal_id'],$date($row['birth_date']),$row['dam_breed']?:'–',$row['bcs']??'–',$date($row['calf']['date']??null),$row['calf']['sex']??'–',$row['calf']['method']??'–',$row['calf']['sire_id']??'–',$date($row['calf']['monitoring_date']??null),$row['_visit_pd'][$row['monitoring_date']]??$row['breeding']['pd']??'–',$row['breeding']['estrus']??'–',$row['breeding']['method']??'–',$row['breeding']['sire_id']??'–',$date($row['breeding']['date']??null),$date($row['breeding']['monitoring_date']??null),$health['bcs']['value']??($row['bcs']??'–'),$health['fecalysis']['value']??'–',$health['vaccine']['value']??'–',$health['deworming']['value']??'–',$health['vi_supp']['value']??'–',$health['flushing']['value']??'–',$date($row['health_monitoring_date']),$other['ear_tagging']['value']??($row['tag_number']?:'–'),$other['bolus']['value']??($row['bolus_id']?:'–'),$otherList?:'–',$date($row['other_monitoring_date']),$date($row['monitoring_date']),$row['remarks']?:'–'];$sheet->fromArray($values,null,'A'.(3+$index));}$lastRow=max(3,2+$exportRows->count());$sheet->getStyle('A1:AD'.$lastRow)->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);$sheet->getStyle('A1:AD2')->getFont()->setBold(true);$sheet->getStyle('A1:AD2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setWrapText(true);$sheet->getStyle('A1:AD2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);$sheet->getStyle('A1:AD'.$lastRow)->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setWrapText(true);foreach(range('A','Z') as $column)$sheet->getColumnDimension($column)->setWidth(in_array($column,['A'],true)?6:14);foreach(['AA','AB','AC','AD'] as $column)$sheet->getColumnDimension($column)->setWidth(16);$sheet->freezePane('C3');$sheet->getPageSetup()->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE)->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_LEGAL)->setFitToWidth(1)->setFitToHeight(0);$sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd(1,2);return response()->streamDownload(function()use($spreadsheet){(new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save('php://output');},'animal-monitoring-'.$reportYear.'.xlsx',['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);}
@@ -291,13 +308,14 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
       return view('monitoring',compact('cooperatives','selectedMonth','selectedCooperativeId','reportSearch','reportSpecification','reportAvailability','reportStatus','calendarDaysInMonth','calendarStartOffset','previousMonth','nextMonth','technicianOptions','calendarEvents','calendarEventsByDate','calendarServicesByDate','calendarView','selectedDate','monitoringModules','animalAvailability','consolidatedRows','consolidatedRowsPage','tableSearch','tableCooperative','tableFarmer','tableAnimal','tableProvince','tableMunicipality','tableBarangay','tableDateStart','tableDateEnd','tableService','categoryLabels','reportYear','farmerOptions','tablePerPage','liveAnimalTotal','gipReportingDate'));
  }
  private function milkRecordsQuery(){
-     return \App\Support\MilkProductionRecords::query()
+     return MilkProductionRecords::query()
          ->select(
              'record.id','record.record_date','record.collection_period','record.total_liters',
              'record.number_of_cows','record.price_per_kg','record.milk_traded',
              'record.source_data'
          )
          ->selectRaw("COALESCE(NULLIF(record.farmer_name, ''), NULLIF(TRIM(CONCAT_WS(' ', NULLIF(TRIM(farmer.first_name), ''), NULLIF(TRIM(farmer.middle_name), ''), NULLIF(TRIM(farmer.last_name), ''))), '')) as farmer_name")
+         ->selectRaw(self::MILK_SOURCE_SQL.' as milk_source')
          ->addSelect(DB::raw("COALESCE(NULLIF(cooperative.cooperative_name, ''), '') as cooperative_name_display"));
  }
 
@@ -358,7 +376,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              });
          }
          \App\Support\ModuleAnalytics::period($query, $request, 'health_records.monitoring_date');
-         [$healthSummary, $moduleCharts] = $this->healthSummary($query);
+         $healthSummary = $this->healthSummary($query);
          \App\Support\ModuleAnalytics::sort($query, $request, [
              'cooperative_name' => 'cooperative_name', 'farmer_name' => 'farmer_name', 'registry_id' => 'registry_id',
              'tag_number' => 'inventory_animal.tag_number', 'breed' => 'inventory_animal.breed',
@@ -387,6 +405,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          $healthAnimals=DB::table('carabaos as animal')->leftJoin('farmers as farmer','farmer.id','=','animal.farmer_id')->leftJoin('cooperatives as cooperative','cooperative.id','=',DB::raw('COALESCE(animal.cooperative_id, farmer.cooperative_id)'))->orderBy('animal.registry_number')->orderBy('animal.animal_id')->get(['animal.id','animal.registry_number','animal.animal_id','animal.tag_number','animal.bolus_id','animal.breed','cooperative.cooperative_name'])->map(fn($animal)=>['id'=>$animal->id,'registry_id'=>$animal->registry_number?:$animal->animal_id,'tag_number'=>$animal->tag_number,'bolus_id'=>$animal->bolus_id,'breed'=>$animal->breed,'cooperative_name'=>$animal->cooperative_name]);
      }elseif($module==='bcs'){
          $bcsFilters = $request->validate([
+             'carabao_id' => ['nullable', 'integer', 'min:1'],
              'cooperative_id' => ['nullable', 'integer', 'min:1'],
              'score' => ['nullable', 'numeric'],
              'date_from' => ['nullable', 'date_format:Y-m-d'],
@@ -405,6 +424,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              ->selectRaw("COALESCE(NULLIF(bcs.registry_number, ''), NULLIF(animal.registry_number, ''), NULLIF(animal.animal_id, ''), 'N/A') as registry_id")
              ->selectRaw("$cooperativeName as cooperative_name")
              ->selectRaw("COALESCE(NULLIF(TRIM(CONCAT_WS(' ', NULLIF(TRIM(farmer.first_name), ''), NULLIF(TRIM(farmer.middle_name), ''), NULLIF(TRIM(farmer.last_name), ''))), ''), 'N/A') as farmer_name");
+         if (isset($bcsFilters['carabao_id'])) $query->where('bcs.carabao_id', $bcsFilters['carabao_id']);
          if (isset($bcsFilters['cooperative_id'])) $query->whereRaw("$cooperativeId = ?", [$bcsFilters['cooperative_id']]);
          if (isset($bcsFilters['score'])) $query->where('bcs.body_condition_score', $bcsFilters['score']);
          if (isset($bcsFilters['date_from'])) $query->where('bcs.record_date', '>=', $bcsFilters['date_from']);
@@ -420,12 +440,6 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              });
          }
          \App\Support\ModuleAnalytics::period($query, $request, 'bcs.record_date');
-         $moduleCharts = [
-             ['Average BCS by month', \App\Support\ModuleAnalytics::monthly($query, 'bcs.record_date', 'AVG(bcs.body_condition_score)'), 'line', 'Score'],
-             ['Score distribution', (clone $query)->select([])->whereNotNull('bcs.body_condition_score')
-                 ->selectRaw('body_condition_score, COUNT(*) as assessments')->groupBy('body_condition_score')
-                 ->orderBy('body_condition_score')->pluck('assessments', 'body_condition_score')->all(), 'bar', 'Assessments'],
-         ];
          $bcsSummary = (clone $query)->select([])->selectRaw(
              'COUNT(*) as records, COUNT(DISTINCT CASE WHEN bcs.body_condition_score IS NOT NULL THEN bcs.carabao_id END) as animals, AVG(bcs.body_condition_score) as average_score, MAX(bcs.record_date) as latest_date'
          )->first();
@@ -441,8 +455,33 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              'quarter'=>['nullable','in:Q1,Q2,Q3,Q4'],
              'date'=>['nullable','date_format:Y-m-d'],
              'period'=>['nullable','in:AM,PM'],
+             'milk_source'=>['nullable', \Illuminate\Validation\Rule::in(array_keys(self::MILK_SOURCES))],
          ]);
-         $columns=['cooperative_name_display','farmer_name','record_date','year_collected','collection_period','total_liters','number_of_cows','price_per_kg','milk_traded','value_total'];
+         $columns=['milk_source','cooperative_name_display','farmer_name','record_date','year_collected','collection_period','total_liters','number_of_cows','price_per_kg','milk_traded','value_total'];
+         $milkSources = self::MILK_SOURCES;
+         $cbedImport = app(MilkCbedImportController::class)->modalData($request);
+         $milkReviews = collect();
+         if ($request->user()?->isAdmin() && Schema::hasTable('milk_cbed_import_reviews')) {
+             $milkReviews = DB::table('milk_cbed_import_reviews')->where('status', 'pending')->orderBy('source_row')
+                 ->get(['id', 'source_row', 'entry'])->map(function ($review) {
+                     $entry = json_decode($review->entry, true, 512, JSON_THROW_ON_ERROR);
+
+                     return [
+                         'id' => $review->id, 'row' => $review->source_row, 'company' => $entry['company'],
+                         'farmer' => $entry['name'], 'animal' => $entry['animal'],
+                     ];
+                 });
+         }
+         $milkContacts = DB::table('agricultural_contacts')->whereIn('role', array_merge(...array_values(self::MILK_CONTACT_ROLES)))
+             ->orderBy('name')->get(['id', 'name', 'role'])->map(function ($contact) {
+                 $contact->source = $contact->role === 'private-farmers' ? 'private-farmers' : 'milk-contacts';
+                 $contact->label = match ($contact->role) {
+                     'milk-collectors' => $contact->name.' (Collector)',
+                     'milk-producers' => $contact->name.' (Producer)',
+                     default => $contact->name,
+                 };
+                 return $contact;
+             });
          $milkYears=DB::table('milk_records')->whereNotNull('record_date')->selectRaw('YEAR(record_date) as collected_year')->distinct()->orderByDesc('collected_year')->pluck('collected_year');
          $milkFilters=[
              'search'=>$search,
@@ -452,6 +491,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              'quarter'=>(string)($filters['quarter']??''),
              'date'=>(string)($filters['date']??''),
              'period'=>(string)($filters['period']??''),
+             'milk_source'=>(string)($filters['milk_source']??''),
          ];
          $milkCooperatives=DB::table('cooperatives')->orderBy('cooperative_name')->get(['id','cooperative_name']);
          $milkFarmers = DB::table('farmers')->whereNotNull('cooperative_id')->orderBy('last_name')->orderBy('first_name')
@@ -474,11 +514,18 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
                  ->orWhereRaw("CONCAT_WS(' ', farmer.first_name, farmer.middle_name, farmer.last_name) LIKE ?",[$like]);
          });
          if($milkFilters['cooperative_id']!=='')$baseQuery->where('cooperative.id',(int)$milkFilters['cooperative_id']);
-         if($milkFilters['date']!=='')$baseQuery->whereDate('record.record_date',$milkFilters['date']);
          if($milkFilters['period']!=='')$baseQuery->where('record.collection_period',$milkFilters['period']);
+         if($milkFilters['milk_source']!=='')$baseQuery->whereRaw(self::MILK_SOURCE_SQL.' = ?', [$milkFilters['milk_source']]);
+         $today = now('Asia/Manila');
+         $yearStart = $today->copy()->startOfYear();
+         $averageYtdPrice = (clone $baseQuery)->whereBetween('record.record_date', [$yearStart->toDateString(), $today->toDateString()])
+             ->avg('record.price_per_kg');
+         if($milkFilters['date']!=='')$baseQuery->whereDate('record.record_date',$milkFilters['date']);
          \App\Support\ModuleAnalytics::period($baseQuery, $request, 'record.record_date', false);
+         $milkTotals = 'COALESCE(SUM(record.total_liters), 0) as total_production,
+             COALESCE(SUM(record.milk_traded), 0) as total_traded, '.MilkProductionRecords::TOTAL_VALUE.' as total_value';
          $milkYearlySummaries=(clone $baseQuery)->reorder()->whereNotNull('record.record_date')->select([])->selectRaw(
-             'YEAR(record.record_date) as collected_year, COALESCE(SUM(record.total_liters), 0) as total_production, COALESCE(SUM(record.milk_traded), 0) as total_traded, COALESCE(SUM(record.total_liters * record.price_per_kg), 0) as total_value'
+             'YEAR(record.record_date) as collected_year, '.$milkTotals
          )->groupByRaw('YEAR(record.record_date)')->orderByDesc('collected_year')->get();
          $latestFilteredYear=$milkYearlySummaries->first()?->collected_year??$milkYears->first()??now()->year;
          $selectedYear=(int)($filters['year']??$latestFilteredYear);
@@ -490,7 +537,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              'Q4'=>['number'=>4,'months'=>'October - December'],
          ];
          $quarterRows=(clone $baseQuery)->reorder()->whereYear('record.record_date',$selectedYear)->select([])->selectRaw(
-             'QUARTER(record.record_date) as quarter_number, COALESCE(SUM(record.total_liters), 0) as total_production, COALESCE(SUM(record.milk_traded), 0) as total_traded, COALESCE(SUM(record.total_liters * record.price_per_kg), 0) as total_value, COUNT(*) as record_count'
+             'QUARTER(record.record_date) as quarter_number, '.$milkTotals.', COUNT(*) as record_count'
          )->groupByRaw('QUARTER(record.record_date)')->get()->keyBy('quarter_number');
          $milkQuarterSummaries=[];
          foreach($quarterDefinitions as $name=>$definition){
@@ -510,27 +557,28 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              ->selectRaw('YEAR(record.record_date) as year_collected')
              ->selectRaw('CASE WHEN record.total_liters IS NULL OR record.price_per_kg IS NULL THEN NULL ELSE record.total_liters * record.price_per_kg END as value_total');
          if($milkFilters['quarter']!=='')$query->whereRaw('QUARTER(record.record_date) = ?',[(int)substr($milkFilters['quarter'],1)]);
-         $summary=(clone $query)->reorder()->select([])->selectRaw(
-             'COALESCE(SUM(record.total_liters), 0) as total_production, COALESCE(SUM(record.milk_traded), 0) as total_traded, COALESCE(SUM(record.total_liters * record.price_per_kg), 0) as total_value'
-         )->first();
+         $summary=(clone $query)->reorder()->select([])->selectRaw($milkTotals)->first();
          $milkSummary=[
              'total_production'=>(float)$summary->total_production,
              'total_traded'=>(float)$summary->total_traded,
              'total_value'=>(float)$summary->total_value,
+             'average_ytd_price' => $averageYtdPrice,
+             'ytd_period' => $yearStart->format('M j').' to '.$today->format('M j, Y'),
          ];
-         $moduleCharts = [
-             ['Monthly milk production', \App\Support\ModuleAnalytics::monthly($query, 'record.record_date', 'SUM(record.total_liters)'), 'line', 'kg'],
-             ['Quarterly milk production · '.$selectedYear, array_column(array_filter($milkQuarterSummaries,
-                 fn ($quarter) => $quarter['record_count'] > 0), 'total_production', 'name'), 'bar', 'kg'],
-         ];
+         $milkMonthlyProduction = collect(\App\Support\ModuleAnalytics::monthly($query, 'record.record_date', 'SUM(record.total_liters)'))
+             ->mapWithKeys(fn ($total, $month) => [Carbon::createFromFormat('!Y-m', $month)->format('M') => $total])->all();
          \App\Support\ModuleAnalytics::sort($query, $request, array_combine($columns, $columns));
-         $rows=$query->orderByDesc('record.record_date')->orderByDesc('record.id')->paginate(TablePagination::size($request))->withQueryString();
+         $rows=$query->orderByDesc('record.record_date')->orderByDesc('record.id')->paginate(TablePagination::size($request))
+             ->appends($request->except(['cbed_import', 'cbed_preview', 'cbed_page']));
          $rows->getCollection()->transform(fn($row)=>$this->decorateMilkRecord($row));
      }elseif(in_array($module, ['meat', 'manure'], true)){
          return $this->productIndex($request, $module, $search);
      }elseif($module==='fhpr'){
          $columns=array_values(array_diff($this->fhprDisplayColumns(), ['record_source']));
          $records=$this->fhprRecords(directory: true);
+         $longLactationGroups=$records->where('days_in_milk', '>', 310)
+             ->sortByDesc('days_in_milk')->groupBy('_filter_cooperative_id')
+             ->sortBy(fn ($group) => $group->first()->cooperative_name_display, SORT_NATURAL | SORT_FLAG_CASE);
          $fhprFilters=$request->validate([
              'cooperative_id' => ['nullable', 'integer', 'min:1'],
              'province' => ['nullable', 'string', 'max:150'],
@@ -545,6 +593,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              'parity' => ['nullable', 'in:with,without'],
              'unreported_calves' => ['nullable', 'boolean'],
              'overdue_calves' => ['nullable', 'boolean'],
+             'long_lactation' => ['nullable', 'boolean'],
          ]);
          $fhprCooperatives=$records->whereNotNull('_filter_cooperative_id')
              ->unique('_filter_cooperative_id')->sortBy('cooperative_name_display', SORT_NATURAL | SORT_FLAG_CASE);
@@ -573,7 +622,8 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
                  || (isset($fhprFilters['mating_to']) && (!$row->_mating_date || $row->_mating_date > $fhprFilters['mating_to']))
                  || (isset($fhprFilters['parity']) && ((int) ($row->parity ?? 0) > 0) !== ($fhprFilters['parity'] === 'with'))
                  || (!empty($fhprFilters['unreported_calves']) && $row->pregnancy_status !== 'Positive')
-                 || (!empty($fhprFilters['overdue_calves']) && ($row->days_pregnant ?? 0) < 280)) {
+                 || (!empty($fhprFilters['overdue_calves']) && ($row->days_pregnant ?? 0) < 280)
+                 || (!empty($fhprFilters['long_lactation']) && ($row->days_in_milk ?? 0) <= 310)) {
                  return false;
              }
              if($searchTerms->isEmpty())return true;
@@ -582,7 +632,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              return $searchTerms->every(fn($term)=>str_contains($haystack,$term));
          })->values();
          $fhprSummary=[
-             'animals' => $records->unique('carabao_id')->count(),
+             'animals' => $records->whereNotNull('_inventory_id')->unique('_inventory_id')->count(),
              'positive' => $records->where('pregnancy_status', 'Positive')->unique('carabao_id')->count(),
              'with_ai' => $records->where('ai_count', '>', 0)->unique('carabao_id')->count(),
          ];
@@ -613,7 +663,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          default => null,
      };
      $bcsScores=$module==='bcs'?DB::table('bcs_records')->whereNotNull('body_condition_score')->distinct()->orderBy('body_condition_score')->pluck('body_condition_score')->map(fn($score)=>number_format((float)$score,2,'.',''))->values():collect();
-     return view('modules.index',compact('module','table','rows','columns','moduleTitle','bcsScores')+['moduleCharts' => $moduleCharts ?? []]+($module==='health'?compact('healthSummary','healthAnimals','healthFilters','healthCooperatives','healthBreeds'):[])+($module==='milk'?compact('milkSummary','milkCooperatives','milkFarmers','milkAnimals','milkYears','milkFilters','selectedYear','milkYearlySummaries','milkQuarterSummaries'):[])+($module==='bcs'?compact('bcsFilters','bcsCooperatives','bcsSummary'):[])+($module==='fhpr'?compact('fhprFilters','fhprCooperatives','fhprOptions','fhprSummary','fhprSort','fhprDirection'):[]));
+     return view('modules.index',compact('module','table','rows','columns','moduleTitle','bcsScores')+['moduleCharts' => $moduleCharts ?? []]+($module==='health'?compact('healthSummary','healthAnimals','healthFilters','healthCooperatives','healthBreeds'):[])+($module==='milk'?compact('milkSummary','milkCooperatives','milkFarmers','milkAnimals','milkYears','milkFilters','selectedYear','milkYearlySummaries','milkQuarterSummaries','milkMonthlyProduction','milkSources','milkContacts','cbedImport','milkReviews'):[])+($module==='bcs'?compact('bcsFilters','bcsCooperatives','bcsSummary'):[])+($module==='fhpr'?compact('fhprFilters','fhprCooperatives','fhprOptions','fhprSummary','fhprSort','fhprDirection','longLactationGroups'):[]));
  }
 
  private function productIndex(Request $request, string $module, string $search)
@@ -637,26 +687,35 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
      }
      if (isset($productFilters['cooperative_id'])) $query->where('record.cooperative_id', $productFilters['cooperative_id']);
      \App\Support\ModuleAnalytics::period($query, $request, $date, false);
-     $productYearly = (clone $query)->whereRaw("$date IS NOT NULL")->selectRaw("YEAR($date) as year, SUM(record.volume_kg) as volume")
-         ->groupByRaw("YEAR($date)")->orderByDesc('year')->get();
+     $totals = 'COALESCE(SUM(record.volume_kg), 0) as total_production, COALESCE(SUM(record.other_source_volume_kg), 0) as total_other_sources, COALESCE(SUM(record.value_php), 0) as total_value';
+     $productYearly = (clone $query)->whereRaw("$date IS NOT NULL")->selectRaw("YEAR($date) as collected_year, $totals")
+         ->groupByRaw("YEAR($date)")->orderByDesc('collected_year')->get();
+     $selectedYear = (int) ($productFilters['year'] ?? (isset($productFilters['date'])
+         ? substr($productFilters['date'], 0, 4) : ($productYearly->first()?->collected_year ?? now()->year)));
+     $quarterRows = (clone $query)->whereRaw("YEAR($date) = ?", [$selectedYear])->selectRaw("QUARTER($date) as quarter, $totals, COUNT(*) as record_count")
+         ->groupByRaw("QUARTER($date)")->get()->keyBy('quarter');
+     $productQuarterly = array_map(function ($quarter) use ($quarterRows, $productFilters) {
+         $row = $quarterRows->get($quarter);
+
+         return [
+             'name' => 'Q'.$quarter, 'filter_value' => $quarter,
+             'months' => Carbon::createFromDate(2000, ($quarter - 1) * 3 + 1, 1)->format('F').' – '.Carbon::createFromDate(2000, $quarter * 3, 1)->format('F'),
+             'total_production' => $row->total_production ?? 0, 'total_other_sources' => $row->total_other_sources ?? 0,
+             'total_value' => $row->total_value ?? 0, 'record_count' => $row->record_count ?? 0,
+             'selected' => (int) ($productFilters['quarter'] ?? 0) === $quarter,
+         ];
+     }, range(1, 4));
      if (isset($productFilters['year'])) $query->whereRaw("YEAR($date) = ?", [$productFilters['year']]);
-     $productQuarterly = (clone $query)->whereRaw("$date IS NOT NULL")->selectRaw("QUARTER($date) as quarter, SUM(record.volume_kg) as volume")
-         ->groupByRaw("QUARTER($date)")->pluck('volume', 'quarter');
      if (isset($productFilters['quarter'])) $query->whereRaw("QUARTER($date) = ?", [$productFilters['quarter']]);
      if (isset($productFilters['date'])) $query->whereRaw("$date = ?", [$productFilters['date']]);
      $productSummary = (clone $query)->selectRaw('SUM(record.volume_kg) as volume, SUM(record.other_source_volume_kg) as other_volume, SUM(record.value_php) as value')->first();
-     $moduleCharts = [
-         ['Monthly '.$module.' production', \App\Support\ModuleAnalytics::monthly($query, $date, 'SUM(record.volume_kg)'), 'line', 'kg'],
-         ['Production by cooperative', (clone $query)->selectRaw("CASE WHEN record.cooperative_id IS NULL THEN 'Unassigned'
-             WHEN cooperative.cooperative_name IS NULL THEN CONCAT('Cooperative #', record.cooperative_id)
-             ELSE CONCAT(cooperative.cooperative_name, ' (', COALESCE(NULLIF(cooperative.cooperative_code, ''), CONCAT('#', record.cooperative_id)), ')') END as label,
-             SUM(record.volume_kg) as volume")
-             ->groupBy('label')->orderByDesc('volume')->pluck('volume', 'label')->all(), 'bar', 'kg'],
-     ];
+     $monthlyQuery = (clone $query)->whereRaw("YEAR($date) = ?", [$selectedYear]);
+     $productMonthly = collect(\App\Support\ModuleAnalytics::monthly($monthlyQuery, $date, 'SUM(record.volume_kg)'))
+         ->mapWithKeys(fn ($total, $month) => [Carbon::createFromFormat('!Y-m', $month)->format('M') => $total])->all();
      \App\Support\ModuleAnalytics::sort($query, $request, array_combine($columns, $columns));
      $rows = $query->select('record.*', 'cooperative.cooperative_name')->orderByRaw("$date DESC")->orderByDesc('record.id')->paginate(TablePagination::size($request))->withQueryString();
 
-     return view('modules.index', compact('module', 'moduleTitle', 'columns', 'rows', 'productFilters', 'productCooperatives', 'productYearly', 'productQuarterly', 'productSummary', 'moduleCharts'));
+     return view('modules.index', compact('module', 'moduleTitle', 'columns', 'rows', 'productFilters', 'productCooperatives', 'productYearly', 'productQuarterly', 'productSummary', 'productMonthly', 'selectedYear'));
  }
 
  private function decodeHealthSource(?string $sourceData): array
@@ -737,8 +796,9 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
      ksort($months);
      arsort($services);
      return [
-         ['animals' => count($animals), 'visits' => $visits, 'treatments' => $treatments, 'activities' => DB::table('health_records')->count()],
-         [['Monthly treatments', $months, 'line', 'Treatments'], ['Service distribution', array_filter($services), 'bar', 'Services']],
+         'animals' => count($animals), 'visits' => $visits, 'treatments' => $treatments,
+         'activities' => DB::table('health_records')->count(),
+         'monthly_treatments' => $months, 'services' => array_filter($services),
      ];
  }
 
@@ -1013,7 +1073,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          collect(Schema::getColumnListing('fhpr_records'))->reject(fn($column)=>in_array($column,$hidden,true))->all()
      )));
      $dateOfBirthIndex=array_search('date_of_birth',$columns,true);
-     array_splice($columns,$dateOfBirthIndex===false?count($columns):$dateOfBirthIndex,0,['sex','age']);
+     array_splice($columns,$dateOfBirthIndex===false?count($columns):$dateOfBirthIndex,0,['sex','age','body_condition_score']);
      $columns[]='record_source';
      $columns=array_values(array_filter($columns,fn($column)=>$column!=='animal_identifier'));
      $farmerIndex=array_search('farmer_name',$columns,true);
@@ -1045,12 +1105,11 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          ->leftJoin('carabaos as inventory_animal','inventory_animal.id','=','fhpr_records.carabao_id')
          ->leftJoinSub($latestAi,'latest_ai',fn($join)=>$join->on('latest_ai.carabao_id','=','inventory_animal.id'))
          ->leftJoin('farmers as inventory_farmer','inventory_farmer.id','=','inventory_animal.farmer_id')
-         ->whereRaw("UPPER(TRIM(inventory_animal.sex)) IN ('F', 'FEMALE')")
-         ->whereRaw("NULLIF(TRIM(inventory_animal.classification), '') IS NOT NULL")
          ->leftJoin('cooperatives as cooperative',function($join){
              $join->on('cooperative.id','=',DB::raw('COALESCE(inventory_animal.cooperative_id, inventory_farmer.cooperative_id, fhpr_records.cooperative_id)'));
          })
          ->select('fhpr_records.*','inventory_animal.sex as sex','inventory_animal.classification as status_updated',
+             'inventory_animal.id as _inventory_id',
              'inventory_animal.birth_date as _inventory_birth_date','inventory_animal.status as _inventory_status','inventory_animal.nature_of_exit as _inventory_exit',
              'cooperative.id as _filter_cooperative_id','inventory_animal.animal_id as _inventory_animal_id',
              'inventory_animal.registry_number as _inventory_registry_number')
@@ -1067,6 +1126,16 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          ->selectSub((clone $latestMating)->select('source_data'),'_latest_mating_source')
          ->selectRaw("COALESCE(NULLIF(inventory_animal.registry_number, ''), NULLIF(inventory_animal.animal_id, ''), NULLIF(fhpr_records.registry_number, ''), 'N/A') as animal_identifier")
          ->selectRaw("COALESCE(NULLIF(TRIM(cooperative.cooperative_name), ''), 'N/A') as cooperative_name_display");
+     if (Schema::hasTable('bcs_records')) {
+         $latestBcs = DB::table('bcs_records')
+             ->whereColumn('bcs_records.carabao_id', 'inventory_animal.id')
+             ->whereNotNull('body_condition_score')->whereNotNull('record_date')
+             ->orderByDesc('record_date')->orderByDesc('id')->limit(1);
+         $records->selectSub((clone $latestBcs)->select('body_condition_score'), 'body_condition_score')
+             ->selectSub($latestBcs->select('record_date'), '_bcs_record_date');
+     } else {
+         $records->selectRaw('NULL as body_condition_score, NULL as _bcs_record_date');
+     }
      if ($directory) {
          foreach (['province', 'municipality'] as $field) {
              $animalLocation=Schema::hasColumn('carabaos', $field) ? "NULLIF(TRIM(inventory_animal.{$field}), '')" : 'NULL';
@@ -1276,19 +1345,43 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
  }
  public function storeMilkProduction(Request $request)
  {
+     $source = $request->input('milk_source', 'cooperative');
+     $isCooperative = $source === 'cooperative';
      $data = $request->validateWithBag('milkProduction', [
-         'cooperative_id' => ['required', 'integer', 'exists:cooperatives,id'],
-         'farmer_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('farmers', 'id')->where('cooperative_id', $request->integer('cooperative_id'))],
+         'milk_source' => ['sometimes', 'required', \Illuminate\Validation\Rule::in(array_keys(self::MILK_SOURCES))],
+         'cooperative_id' => [\Illuminate\Validation\Rule::excludeIf(! $isCooperative), 'required', 'integer', 'exists:cooperatives,id'],
+         'farmer_id' => [\Illuminate\Validation\Rule::excludeIf(! $isCooperative), 'required', 'integer', \Illuminate\Validation\Rule::exists('farmers', 'id')->where('cooperative_id', $request->integer('cooperative_id'))],
+         'agricultural_contact_id' => [\Illuminate\Validation\Rule::excludeIf($isCooperative), 'required', 'integer'],
          'record_date' => ['required', 'date_format:Y-m-d'],
          'collection_period' => ['required', 'in:AM,PM'],
          'total_liters' => ['required', 'numeric', 'min:0', 'max:999999.99'],
-         'number_of_cows' => ['required', 'integer', 'min:0', 'max:4294967295'],
-         'carabao_id' => ['exclude_unless:number_of_cows,1', 'nullable', 'integer', \Illuminate\Validation\Rule::exists('carabaos', 'id')->where('farmer_id', $request->integer('farmer_id'))],
+         'number_of_cows' => [$isCooperative ? 'required' : 'nullable', 'integer', 'min:0', 'max:4294967295'],
+         'carabao_id' => [\Illuminate\Validation\Rule::excludeIf(! $isCooperative), 'exclude_unless:number_of_cows,1', 'nullable', 'integer', \Illuminate\Validation\Rule::exists('carabaos', 'id')->where('farmer_id', $request->integer('farmer_id'))],
          'price_per_kg' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
          'milk_traded' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
      ]);
+     unset($data['milk_source']);
 
-     DB::transaction(function () use ($data) {
+     DB::transaction(function () use ($data, $source, $isCooperative) {
+         if (! $isCooperative) {
+             $contactId = $data['agricultural_contact_id'];
+             unset($data['agricultural_contact_id']);
+             $contact = DB::table('agricultural_contacts')->whereIn('role', self::MILK_CONTACT_ROLES[$source])->lockForUpdate()->find($contactId);
+             if (! $contact) {
+                 throw \Illuminate\Validation\ValidationException::withMessages(['agricultural_contact_id' => 'Select a contact from the chosen record source.'])->errorBag('milkProduction');
+             }
+             $existing = DB::table('milk_records')->where('record_date', $data['record_date'])->where('collection_period', $data['collection_period'])
+                 ->where('source_data->milk_source', $source)->where('source_data->agricultural_contact_id', (int) $contact->id)->exists();
+             if ($existing) {
+                 throw \Illuminate\Validation\ValidationException::withMessages(['record_date' => 'A record already exists for this contact, collection date, and AM / PM period.'])->errorBag('milkProduction');
+             }
+             DB::table('milk_records')->insert($data + [
+                 'farmer_name' => $contact->name,
+                 'source_data' => json_encode(['milk_source' => $source, 'agricultural_contact_id' => (int) $contact->id, 'contact_role' => $contact->role], JSON_THROW_ON_ERROR),
+                 'created_at' => now(), 'updated_at' => now(),
+             ]);
+             return;
+         }
          DB::table('cooperatives')->where('id', $data['cooperative_id'])->lockForUpdate()->first();
          $farmer = DB::table('farmers')->where('id', $data['farmer_id'])->where('cooperative_id', $data['cooperative_id'])->first();
          if (! $farmer) {
@@ -1307,7 +1400,8 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          DB::table('milk_records')->insert($data + ['farmer_name' => $farmerName, 'created_at' => now(), 'updated_at' => now()]);
      });
 
-     return redirect()->route('ui.milk', ['year' => substr($data['record_date'], 0, 4)])->with('success', 'Milk production record saved.');
+     $filters = ['year' => substr($data['record_date'], 0, 4)] + ($isCooperative ? [] : ['milk_source' => $source]);
+     return redirect()->route('ui.milk', $filters)->with('success', 'Milk production record saved.');
  }
 
  private function productProductionRules(bool $import = false): array

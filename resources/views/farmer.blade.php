@@ -177,8 +177,7 @@
         </div>
 
         {{-- TABLE: FARMER COLUMNS --}}
-        <div class="farmer-table-scroll" x-ref="tableScroll" tabindex="0" role="region" aria-label="Farmer records table"
-             :aria-busy="isLoading" :style="{ '--farmer-page-height': pageTableHeight + 'px' }">
+        <div class="farmer-table-scroll" tabindex="0" role="region" aria-label="Farmer records table" :aria-busy="isLoading">
             <table data-mobile-table-disabled class="farmer-table min-w-[1750px] w-full divide-y divide-slate-200 text-left">
                 <thead class="bg-slate-100 text-xs uppercase tracking-wider text-slate-600">
                     <tr>
@@ -279,7 +278,7 @@
                 </p>
                 <label>Rows per page
                     <select x-model.number="perPage" @change="refreshDirectory()" class="dash-button">
-                        @foreach ([10, 25, 50, 100] as $size)
+                        @foreach (\App\Support\TablePagination::SIZES as $size)
                             <option value="{{ $size }}">{{ $size }}</option>
                         @endforeach
                     </select>
@@ -842,8 +841,7 @@ const registerFarmerPage = () => {
         farmers: [],
         cooperatives: [],
         currentPage: 1,
-        pageTableHeight: 0,
-        perPage: 10,
+        perPage: @js(\App\Support\TablePagination::DEFAULT_SIZE),
         total: 0,
         pages: 1,
         sort: 'name',
@@ -922,7 +920,7 @@ const registerFarmerPage = () => {
             this.filters = Object.fromEntries(Object.keys(this.filterNames).map(key => [key, params.get(key) || '']));
             this.currentPage = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
             const size = Number(params.get('per_page'));
-            if ([10, 25, 50, 100].includes(size)) this.perPage = size;
+            if (@js(\App\Support\TablePagination::SIZES).includes(size)) this.perPage = size;
             const sort = params.get('sort');
             if (this.sortKeys.includes(sort)) this.sort = sort;
             this.direction = params.get('direction') === 'desc' ? 'desc' : 'asc';
@@ -1097,9 +1095,6 @@ const registerFarmerPage = () => {
                 this.pages = payload.pages;
                 this.currentPage = payload.page;
                 this.locationOptions = payload.options;
-                if (this.pageTableHeight) {
-                    this.$nextTick(() => { this.$refs.tableScroll.scrollTop = 0; });
-                }
 
                 const location = new URL(window.location.href);
                 location.searchParams.delete('region');
@@ -1629,7 +1624,7 @@ const registerFarmerPage = () => {
                 if (value.trim()) params.set(key, value.trim());
             }
             if (this.currentPage > 1) params.set('page', this.currentPage);
-            if (this.perPage !== 10) params.set('per_page', this.perPage);
+            if (this.perPage !== @js(\App\Support\TablePagination::DEFAULT_SIZE)) params.set('per_page', this.perPage);
             if (this.sort !== 'name') params.set('sort', this.sort);
             if (this.direction !== 'asc') params.set('direction', this.direction);
             return params;
@@ -1651,13 +1646,11 @@ const registerFarmerPage = () => {
         goToPage(page) {
             const nextPage = Math.max(1, Math.min(page, this.pages));
             if (nextPage === this.currentPage) return;
-            this.pageTableHeight = this.$refs.tableScroll.offsetHeight;
             this.currentPage = nextPage;
             return this.loadFarmers();
         },
 
         refreshDirectory() {
-            this.pageTableHeight = 0;
             this.currentPage = 1;
             return this.loadFarmers();
         },

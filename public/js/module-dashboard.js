@@ -12,7 +12,8 @@
         if (plot.hidden) return;
 
         const line = container.dataset.type === 'line';
-        const color = line ? '#059669' : '#2563eb';
+        const navy = container.hasAttribute('data-chart-navy');
+        const color = navy ? '#002366' : (line ? '#059669' : '#2563eb');
         new Chart(canvas, {
             type: container.dataset.type,
             data: {
@@ -20,7 +21,7 @@
                 datasets: [{
                     label: container.dataset.unit,
                     data: rows.map(row => Number(row.dataset.value)),
-                    backgroundColor: line ? '#d1fae5' : color,
+                    backgroundColor: line ? (navy ? '#dbeafe' : '#d1fae5') : color,
                     borderColor: color,
                     borderRadius: 4,
                     maxBarThickness: 8,

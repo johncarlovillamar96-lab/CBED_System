@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\TablePagination;
+use App\Support\InventoryClassification;
+use App\Support\MilkProductionRecords;
+use App\Support\PrivateFarmerAnalytics;
 use App\Support\PrivateFarmerWorkbook;
+use App\Support\TablePagination;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -88,19 +91,65 @@ class AgriculturalContactController extends Controller
         foreach (array_filter($filters, fn ($value) => $value !== '') as $field => $value) {
             $filtered->where($field, $value);
         }
-        $contacts = $filtered->when($search !== '', function ($query) use ($search, $role) {
+        $filtered->when($search !== '', function ($query) use ($search, $role) {
                 $pattern = '%'.$search.'%';
                 $query->where(fn ($matches) => $matches->where('name', 'like', $pattern)
                     ->orWhere('municipality', 'like', $pattern)->orWhere('province', 'like', $pattern)->orWhere('phone', 'like', $pattern)
                     ->when($role === 'private-farmers', fn ($private) => $private
                         ->orWhere('herd_code', 'like', $pattern)->orWhere('barangay', 'like', $pattern)));
-            })
-            ->orderBy($sort, $direction)->orderBy('id')->paginate(TablePagination::size($request))
+            });
+        $filtered->orderBy($sort, $direction)->orderBy('id');
+        if ($request->routeIs('ui.private-farmers.print-table')) {
+            $farmers = $filtered->get(['id', 'name', 'herd_code']);
+            $breedingTotals = array_map(fn ($groups) => array_map('count', $groups), $this->privateFarmerBreedingGroups($farmers));
+
+            return view('private-farmers-table-print', compact('farmers', 'breedingTotals'));
+        }
+
+        $contacts = $filtered->paginate(TablePagination::size($request))
             ->withQueryString()->fragment($milkRoles ? 'milk-contact-records' : 'private-farmer-records');
+        $breedingTotals = $role === 'private-farmers'
+            ? array_map(fn ($groups) => array_map('count', $groups), $this->privateFarmerBreedingGroups($contacts->getCollection()))
+            : [];
 
         return view('agricultural-contacts', compact(
-            'directory', 'contacts', 'role', 'search', 'milkRoles', 'selectedRole', 'filters', 'filterOptions', 'sort', 'direction', 'sortColumns'
+            'directory', 'contacts', 'role', 'search', 'milkRoles', 'selectedRole', 'filters', 'filterOptions', 'sort', 'direction', 'sortColumns', 'breedingTotals'
         ));
+    }
+
+    private function privateFarmerBreedingGroups(\Illuminate\Support\Collection $contacts): array
+    {
+        $herdCodes = $contacts->pluck('herd_code', 'id')->map(fn ($code) => trim((string) $code));
+        $workbooks = DB::table('private_farmer_workbooks')->whereIn('contact_id', $herdCodes->keys())
+            ->whereIn('tab', ['inventory', 'breeding'])->get(['contact_id', 'tab', 'sheets'])
+            ->groupBy('contact_id')->map(fn ($rows) => $rows->pluck('sheets', 'tab'));
+        $linkedHerdCodes = $herdCodes->filter(fn ($code, $id) => $code !== '' && ! $workbooks->get($id)?->has('inventory'));
+        $linkedAnimals = $linkedHerdCodes->isEmpty() ? collect() : InventoryClassification::breedingInventoryQuery()
+            ->join('cooperatives as herd', 'herd.id', '=', 'animal.cooperative_id')
+            ->whereIn('herd.cooperative_code', $linkedHerdCodes)
+            ->addSelect('herd.cooperative_code', 'animal.registry_number', 'animal.animal_id', 'animal.tag_number',
+                'animal.bolus_id', 'animal.animal_name', 'animal.breed', 'animal.birth_date')->get()
+            ->groupBy(fn ($animal) => mb_strtolower($animal->cooperative_code));
+
+        return $herdCodes->map(function ($herdCode, $contactId) use ($workbooks, $linkedAnimals) {
+            $sheets = $workbooks->get($contactId);
+            $animals = $sheets?->has('inventory')
+                ? PrivateFarmerAnalytics::workbookAnimals($sheets['inventory'], $sheets->get('breeding'))
+                : $linkedAnimals->get(mb_strtolower($herdCode), []);
+
+            return PrivateFarmerAnalytics::breedingGroups($animals);
+        })->all();
+    }
+
+    public function printPrivateFarmerSummary(int $contact)
+    {
+        $farmer = DB::table('agricultural_contacts')->where('role', 'private-farmers')->find($contact);
+        abort_if($farmer === null, 404);
+
+        $groups = $this->privateFarmerBreedingGroups(collect([$farmer]))[$contact];
+        $totals = array_map('count', $groups);
+
+        return view('private-farmer-print', compact('farmer', 'totals', 'groups'));
     }
 
     public function privateFarmerProfile(Request $request, int $contact)
@@ -110,6 +159,34 @@ class AgriculturalContactController extends Controller
 
         $tabs = self::FARMER_TABS;
         $tab = $request->string('tab', 'inventory')->toString();
+        $milkView = $request->query('milk_view');
+        $legacyMilkWorksheet = $milkView === null && $request->hasAny(['sheet', 'mode', 'record', 'revision', 'column', 'q', 'sort']);
+        $databaseMilk = $tab === 'milk' && $milkView !== 'workbook' && ! $legacyMilkWorksheet;
+        if ($tab === 'dashboard' || $databaseMilk) {
+            $milkQuery = MilkProductionRecords::forPrivateFarmer($farmer);
+            $milkTotals = $milkQuery === null ? null : (clone $milkQuery)->selectRaw(
+                'COUNT(*) as records, COALESCE(SUM(record.total_liters), 0) as production, COALESCE(SUM(record.milk_traded), 0) as traded, '
+                .MilkProductionRecords::TOTAL_VALUE.' as total_value'
+            )->first();
+            $hasWorkbook = DB::table('private_farmer_workbooks')->where('contact_id', $contact)->exists();
+        }
+        if ($tab === 'dashboard') {
+            $breedingTotals = array_map('count', $this->privateFarmerBreedingGroups(collect([$farmer]))[$contact]);
+
+            return view('private-farmer-profile', compact('farmer', 'tabs', 'tab', 'hasWorkbook', 'breedingTotals', 'milkTotals'));
+        }
+        if ($databaseMilk) {
+            $size = TablePagination::size($request);
+            $records = $milkQuery === null ? new LengthAwarePaginator([], 0, $size) : $milkQuery
+                ->leftJoin('cooperatives as herd', 'herd.id', '=', 'record.cooperative_id')
+                ->orderByDesc('record.record_date')->orderByDesc('record.id')->paginate($size, [
+                    'record.record_date', 'record.collection_period', 'record.total_liters', 'record.number_of_cows',
+                    'record.price_per_kg', 'record.milk_traded', 'record.source_data', 'herd.cooperative_name',
+                ])->withQueryString()->fragment('private-milk-records');
+
+            return view('private-farmer-profile', compact('farmer', 'tabs', 'tab', 'hasWorkbook', 'databaseMilk', 'records', 'milkTotals'));
+        }
+
         abort_unless(isset($tabs[$tab]), 404);
         [$tabTitle, $table, $columns] = $tabs[$tab];
         $snapshot = DB::table('private_farmer_workbooks')->where('contact_id', $contact)->where('tab', $tab)->value('sheets');
@@ -177,6 +254,13 @@ class AgriculturalContactController extends Controller
             return view('private-farmer-profile', compact('farmer', 'tabs', 'tab', 'tabTitle', 'columns', 'records', 'sheets', 'sheet', 'hasWorkbook',
                 'search', 'searchColumn', 'mode', 'selectedIndex', 'selectedRow', 'revision', 'analytics', 'sort', 'direction', 'sheetIndex'));
         }
+        if ($tab === 'milk') {
+            $records = new LengthAwarePaginator([], 0, TablePagination::size($request));
+
+            return view('private-farmer-profile', compact('farmer', 'tabs', 'tab', 'tabTitle', 'columns', 'records', 'sheets', 'sheet', 'hasWorkbook',
+                'search', 'searchColumn', 'mode', 'selectedIndex', 'selectedRow', 'revision', 'analytics', 'sort', 'direction', 'sheetIndex'));
+        }
+
         $herdCode = trim((string) $farmer->herd_code);
         $herdIds = $herdCode === '' ? collect() : DB::table('cooperatives')->where('cooperative_code', $herdCode)->pluck('id');
         $animals = DB::table('carabaos')->whereIn('cooperative_id', $herdIds)->select('id');
@@ -283,7 +367,9 @@ class AgriculturalContactController extends Controller
             return $index;
         });
 
-        return redirect()->route('ui.private-farmers.profile', ['contact' => $contact, 'tab' => $tab, 'sheet' => $sheetIndex])
+        $profile = ['contact' => $contact, 'tab' => $tab, 'sheet' => $sheetIndex] + ($tab === 'milk' ? ['milk_view' => 'workbook'] : []);
+
+        return redirect()->route('ui.private-farmers.profile', $profile)
             ->with('success', match ($operation) {
                 'edit' => 'Record updated.', 'delete' => 'Record deleted.', default => 'Record added.',
             });

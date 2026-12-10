@@ -145,7 +145,17 @@ class DashboardController extends Controller
             $animals = InventoryClassification::breedingInventoryQuery()->addSelect('animal.id', 'animal.province');
 
             foreach ($animals->get() as $animal) {
-                $province = trim((string) ($animal->province ?? '')) ?: 'Unknown Province';
+                $province = trim((string) $animal->province);
+                $province = match (preg_replace('/[^a-z]/', '', strtolower($province))) {
+                    'aurora' => 'Aurora',
+                    'bataan' => 'Bataan',
+                    'bulacan' => 'Bulacan',
+                    'nuevaecija', 'nuevaecjia', 'nuevaecijaprovince' => 'Nueva Ecija',
+                    'pampanga' => 'Pampanga',
+                    'tarlac' => 'Tarlac',
+                    'zambales' => 'Zambales',
+                    default => $province !== '' ? $province : 'Unknown Province',
+                };
                 $provincialSummary[$province] ??= [
                     'province' => $province,
                     'live' => 0,

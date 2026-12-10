@@ -7,6 +7,14 @@ use Illuminate\Support\Collection;
 
 class MonitoringReportTable
 {
+    public static function isRecordedService(mixed $value): bool
+    {
+        return ! in_array(strtolower(trim((string) $value)), [
+            '', '-', '--', '—', '0', 'none', 'n/a', 'na', 'no', 'false',
+            'health_nutrition', 'health and nutrition', 'other_services', 'other services', 'nature of exit',
+        ], true);
+    }
+
     public static function latestCalves(Collection $calfEvents, Collection $inventory, array $animalLookup, array $rowKeysById, string $asOf): array
     {
         $latest = [];

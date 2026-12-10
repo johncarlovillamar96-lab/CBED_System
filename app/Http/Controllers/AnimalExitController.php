@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 class AnimalExitController extends Controller
 {
     private const DETAILS = AnimalExitRecord::DETAILS;
+    private const MORTALITY = "LOWER(TRIM(nature_of_exit)) IN ('dead', 'death', 'deceased', 'mortality')";
 
     private const CSV_COLUMNS = ['carabao_id', 'exit_date', 'nature_of_exit', ...self::DETAILS, 'remarks'];
 
@@ -36,6 +37,9 @@ class AnimalExitController extends Controller
             });
         }
         \App\Support\ModuleAnalytics::period($query, $request, 'exit_date');
+        $mortalityByYear = (clone $query)->whereRaw(self::MORTALITY)
+            ->selectRaw('YEAR(exit_date) as exit_year, COUNT(*) as deaths')
+            ->groupBy('exit_year')->orderByDesc('exit_year')->get();
         $moduleCharts = [
             ['Monthly exits', \App\Support\ModuleAnalytics::monthly($query, 'exit_date', 'COUNT(*)'), 'line', 'Exits'],
             ['Exit types', (clone $query)->selectRaw("COALESCE(NULLIF(TRIM(nature_of_exit), ''), 'Unspecified') as exit_type, COUNT(*) as records")
@@ -45,7 +49,7 @@ class AnimalExitController extends Controller
             SUM(LOWER(TRIM(nature_of_exit)) LIKE 'transfer%') as transfers,
             SUM(LOWER(TRIM(nature_of_exit)) IN ('culled', 'cull', 'culling')) as culled,
             SUM(LOWER(TRIM(nature_of_exit)) IN ('sold', 'sale')) as sold,
-            SUM(LOWER(TRIM(nature_of_exit)) IN ('dead', 'death', 'deceased', 'mortality')) as deaths")->first();
+            SUM(".self::MORTALITY.") as deaths")->first();
         $sortFields = array_diff($columns, ['actions', 'disposal_province', 'disposal_municipality', 'disposal_barangay']);
         \App\Support\ModuleAnalytics::sort($query, $request, array_combine($sortFields, $sortFields));
         $rows = $query->orderByDesc('exit_date')->orderByDesc('record_id')->orderByDesc('carabao_id')->paginate(TablePagination::size($request))->withQueryString();
@@ -58,7 +62,7 @@ class AnimalExitController extends Controller
             ->selectRaw("COALESCE(animal.cooperative_id, farmer.cooperative_id) as cooperative_id,
                 COALESCE(NULLIF(animal.animal_id, ''), NULLIF(animal.registry_number, ''), NULLIF(animal.tag_number, ''), CAST(animal.id AS CHAR)) as animal_number")->get();
 
-        return view('modules.index', compact('columns', 'rows', 'filters', 'exitTypes', 'exitSummary', 'exitCooperatives', 'exitFarmers', 'exitAnimals', 'moduleCharts') + ['module' => 'exits', 'moduleTitle' => 'Animal Exits']);
+        return view('modules.index', compact('columns', 'rows', 'filters', 'exitTypes', 'exitSummary', 'mortalityByYear', 'exitCooperatives', 'exitFarmers', 'exitAnimals', 'moduleCharts') + ['module' => 'exits', 'moduleTitle' => 'Animal Exits']);
     }
 
     public function transferredAnimals()

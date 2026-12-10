@@ -121,8 +121,6 @@
 .dash-table th button { display: inline-flex; align-items: center; gap: .45rem; }
 .dash-table th i { font-size: .7rem; color: var(--dash-muted); }
 .dash-table td.dash-table-empty { text-align: center; color: var(--dash-muted); }
-.dash-cooperative-table { max-height: 22rem; overflow: auto; }
-.dash-cooperative-table thead { position: sticky; top: 0; }
 .dash-quick-actions { display: grid; gap: .65rem; }
 .dash-quick-actions a { display: flex; align-items: center; gap: .8rem; border: 1px solid var(--dash-border); border-radius: .65rem; padding: .7rem .85rem; transition: background .18s ease; }
 .dash-quick-actions a:hover { background: var(--dash-surface); }

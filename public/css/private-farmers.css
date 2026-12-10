@@ -51,7 +51,7 @@
     font-weight: 500;
 }
 .pf-clear { justify-self: start; }
-.pf-table-scroll { max-height: min(65vh, 42rem); overflow: auto; }
+.pf-table-scroll { overflow-x: auto; }
 .pf-table { border-collapse: separate; border-spacing: 0; }
 .pf-table .pf-table-heading {
     position: sticky;

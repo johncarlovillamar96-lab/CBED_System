@@ -97,10 +97,7 @@
 .farmer-filter-pill:hover { background: #eaf0f8; }
 
 .farmer-table-scroll {
-    --farmer-table-max-height: min(65vh, 42rem);
-    min-height: min(var(--farmer-page-height, 0px), var(--farmer-table-max-height));
-    max-height: var(--farmer-table-max-height);
-    overflow: auto;
+    overflow-x: auto;
     overflow-anchor: none;
 }
 .farmer-table th { position: sticky; top: 0; z-index: 1; color: var(--dash-navy); background: #f1f5fb; }

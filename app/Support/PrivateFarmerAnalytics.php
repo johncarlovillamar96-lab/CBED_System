@@ -6,6 +6,83 @@ use PhpOffice\PhpSpreadsheet\Shared\Date;
 
 class PrivateFarmerAnalytics
 {
+    public static function breedingGroups(iterable $animals): array
+    {
+        $groups = ['Breedable' => [], 'Lactating' => [], 'Pregnant' => []];
+        foreach ($animals as $animal) {
+            if (! InventoryClassification::isLiveInInventorySummary($animal)) {
+                continue;
+            }
+
+            $classification = preg_replace('/[\s_-]+/', '', strtolower((string) $animal->classification));
+            if (InventoryClassification::isLiveBreedableFemale($animal)) {
+                $groups['Breedable'][] = $animal;
+            }
+            if (in_array($classification, ['cowlactating', 'cowlactatingpregnant'], true)) {
+                $groups['Lactating'][] = $animal;
+            }
+            if (str_contains($classification, 'pregnant')) {
+                $groups['Pregnant'][] = $animal;
+            }
+        }
+
+        return $groups;
+    }
+
+    public static function workbookAnimals(string $inventory, ?string $breeding): iterable
+    {
+        $daysByRegistry = [];
+        foreach (PrivateFarmerWorkbook::sheetsForTab('breeding', $breeding) as $sheet) {
+            foreach (self::namedRows($sheet) as $record) {
+                $registry = strtolower(trim((string) ($record['register id no.'] ?? $record['registry number'] ?? '')));
+                if ($registry !== '' && is_numeric($record['days in milk'] ?? null)) {
+                    $daysByRegistry[$registry] = $record['days in milk'];
+                }
+            }
+        }
+
+        $seen = [];
+        foreach (PrivateFarmerWorkbook::sheetsForTab('inventory', $inventory) as $sheet) {
+            foreach (self::namedRows($sheet) as $record) {
+                $registry = strtolower(trim((string) ($record['registry no.'] ?? $record['registry number'] ?? '')));
+                if ($registry !== '' && isset($seen[$registry])) {
+                    continue;
+                }
+                $seen[$registry] = true;
+
+                yield (object) [
+                    'registry_number' => $record['registry no.'] ?? $record['registry number'] ?? null,
+                    'animal_id' => $record['animal id'] ?? null,
+                    'tag_number' => $record['tag no.'] ?? $record['tag number'] ?? null,
+                    'bolus_id' => $record['bolus id/rfid'] ?? $record['bolus id'] ?? null,
+                    'animal_name' => $record['name of animal'] ?? $record['animal name'] ?? null,
+                    'breed' => $record['breed'] ?? null,
+                    'birth_date' => $record['birthday'] ?? $record['date of birth'] ?? null,
+                    'status' => $record['inventory status'] ?? 'Live',
+                    'sex' => $record['sex'] ?? '',
+                    'classification' => $record['classification'] ?? $record['status'] ?? '',
+                    'nature_of_exit' => $record['nature for exit'] ?? $record['nature of exit'] ?? '',
+                    'exit_reason' => $record['reason of exit'] ?? '',
+                    'days_in_milk' => $daysByRegistry[$registry] ?? null,
+                ];
+            }
+        }
+    }
+
+    private static function namedRows(array $sheet): iterable
+    {
+        $columns = [];
+        foreach ($sheet['headers'] as $index => $header) {
+            $label = strtolower(trim((string) $header));
+            if ($label !== '') {
+                $columns[$label] ??= $index;
+            }
+        }
+        foreach ($sheet['rows'] as $row) {
+            yield array_map(fn ($index) => $row[$index] ?? null, $columns);
+        }
+    }
+
     public static function forSheet(string $tab, ?array $sheet): ?array
     {
         if (! in_array($tab, ['calves', 'milk'], true) || ! $sheet || $sheet['rows'] === []) {
