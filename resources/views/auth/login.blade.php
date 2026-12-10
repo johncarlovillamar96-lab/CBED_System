@@ -182,8 +182,7 @@
 <body class="login-page relative isolate flex flex-col">
     <div class="login-decoration" aria-hidden="true"></div>
     <header class="mx-auto w-full max-w-[100rem] px-4 pt-3 sm:px-8 lg:px-12 lg:pt-5">
-        <div class="flex items-center justify-center gap-3 lg:justify-start">
-            <x-carabao-header-logo :size="56" :badge="true" class="max-sm:h-10 max-sm:w-10" />
+        <div class="flex items-center justify-center lg:justify-start">
             <img src="/images/da-pcc-nias-login.png" alt="Department of Agriculture, Philippine Carabao Center–National Institute for Animal Sciences" width="1920" height="471" class="login-agency-banner block">
         </div>
     </header>

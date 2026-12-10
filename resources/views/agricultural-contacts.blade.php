@@ -88,6 +88,11 @@
                 <h2>{{ $privateFarmers ? 'Private Farmer Records' : 'Milk Contacts' }}</h2>
                 <p class="dash-muted"><strong>{{ number_format($contacts->total()) }}</strong> matching {{ Str::plural('record', $contacts->total()) }}</p>
             </div>
+            @if ($privateFarmers)
+                <a class="dash-button" href="{{ route('ui.private-farmers.print-table', request()->only(['q', 'herd_code', 'barangay', 'municipality', 'province', 'sort', 'direction'])) }}">
+                    <i class="fa-solid fa-print" aria-hidden="true"></i> Print table
+                </a>
+            @endif
         </div>
         <form method="get" action="{{ $directoryUrl }}#{{ $tableAnchor }}" data-auto-filters
               @class(['pf-toolbar', 'pf-directory-toolbar' => $privateFarmers, 'pf-milk-toolbar' => !$privateFarmers])>
@@ -136,7 +141,12 @@
                                 {{ $label }}
                             </x-private-farmer-sort>
                         @endforeach
-                        @if ($privateFarmers)<th scope="col" class="pf-table-heading">Action</th>@endif
+                        @if ($privateFarmers)
+                            <th scope="col" class="pf-table-heading text-right">Breedable</th>
+                            <th scope="col" class="pf-table-heading text-right">Lactating</th>
+                            <th scope="col" class="pf-table-heading text-right">Pregnant</th>
+                            <th scope="col" class="pf-table-heading">Action</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -164,16 +174,20 @@
                                 @endif
                             </td>
                             @if ($privateFarmers)
+                                @foreach ($breedingTotals[$contact->id] as $total)
+                                    <td class="px-5 py-3 text-right tabular-nums">{{ number_format($total) }}</td>
+                                @endforeach
                                 <td class="px-5 py-3">
-                                    <a href="{{ route('ui.private-farmers.profile', $contact->id) }}" class="dash-button pf-action" aria-label="View profile for {{ $contact->name }}">
-                                        View profile <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-                                    </a>
+                                    <div class="flex flex-wrap gap-2">
+                                        <a href="{{ route('ui.private-farmers.profile', $contact->id) }}" class="dash-button pf-action" aria-label="View profile for {{ $contact->name }}">View profile</a>
+                                        <a href="{{ route('ui.private-farmers.print', $contact->id) }}" class="dash-button pf-action" aria-label="Print animal summary for {{ $contact->name }}">Print</a>
+                                    </div>
                                 </td>
                             @endif
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ count($sortColumns) + ($privateFarmers ? 2 : 0) }}" class="px-5 py-10 text-center">
+                            <td colspan="{{ count($sortColumns) + ($privateFarmers ? 5 : 0) }}" class="px-5 py-10 text-center">
                                 @if ($privateFarmers)
                                     <p class="dash-muted">No private farmers match your filters.</p>
                                 @elseif ($search !== '' || $selectedRole !== '' || array_filter($filters, fn ($value) => $value !== ''))

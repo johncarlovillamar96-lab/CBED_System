@@ -30,6 +30,36 @@ class PrivateFarmerWorkbook
         return self::SHEETS[$tab] ?? ['Calf Drop'];
     }
 
+    public static function isDateColumn(?string $label): bool
+    {
+        $label = strtolower(trim((string) $label));
+
+        return preg_match('/\b(?:date|birthday|dob)\b/', $label) === 1
+            || in_array($label, ['next heat', 'second heat cycle'], true)
+            || str_starts_with($label, 'present calving');
+    }
+
+    public static function displayDate(mixed $value): string
+    {
+        $text = trim((string) $value);
+        if ($text === '' || (is_numeric($text) && (float) $text === 0.0)) {
+            return '—';
+        }
+
+        if (is_numeric($text) && $text >= 10000 && $text <= 2958465) {
+            return Date::excelToDateTimeObject((float) $text)->format('j-M-y');
+        }
+
+        foreach (['Y-m-d', 'Y-m-d H:i:s', 'Y-m-d\TH:i:s', 'n/j/Y', 'n/j/y', 'j-M-Y', 'j-M-y', 'M j, Y', 'F j, Y'] as $format) {
+            $date = \DateTimeImmutable::createFromFormat('!'.$format, $text);
+            if ($date && \DateTimeImmutable::getLastErrors() === false) {
+                return $date->format('j-M-y');
+            }
+        }
+
+        return $text;
+    }
+
     public function import(object $farmer, string $path): array
     {
         $reader = IOFactory::createReaderForFile($path);

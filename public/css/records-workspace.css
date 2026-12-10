@@ -1,7 +1,6 @@
 .records-workspace .workspace-icon { flex: none; }
 .records-workspace [hidden] { display: none !important; }
 .records-workspace .pf-section-heading { margin-bottom: 0; }
-.records-workspace .pf-table-scroll { overflow: auto; max-height: min(65vh, 42rem); }
 .records-workspace .pf-table :is(thead th, tbody td, tbody th) { padding: .75rem 1rem; }
 .records-workspace :is(.dash-button, .pf-input, summary, .pf-table-scroll, [data-password-toggle]):focus-visible {
     outline: 2px solid #2563eb;

@@ -320,7 +320,7 @@
             </a>
 
             <a href="{{ url('/milk') }}"
-               class="cbed-nav-link {{ request()->is('milk*') ? 'active' : '' }}">
+               class="cbed-nav-link {{ request()->routeIs('ui.milk', 'ui.milk-production', 'milk.*') ? 'active' : '' }}">
                 <i class="fa-solid {{ \App\Support\WorkspaceIcon::ICONS['milk'] }}"></i>
                 <span>Milk Production</span>
             </a>

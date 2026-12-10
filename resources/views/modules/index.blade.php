@@ -10,7 +10,7 @@
 @endif
 @if(in_array($module, ['health', 'bcs', 'milk', 'meat', 'manure', 'mtd', 'exits'], true))
     @section('workspaceBodyClass', 'dashboard-workspace')
-    @include('partials.module-dashboard-assets')
+    @include('partials.module-dashboard-assets', ['loadCharts' => $module !== 'bcs'])
 @endif
 
 @section('content')
@@ -18,6 +18,7 @@
 @php
     $pageTitle = $moduleTitle ?? ucfirst(str_replace('-', ' ', $module ?? 'Module'));
     $isPaginator = method_exists($rows, 'total');
+    $asyncPager = in_array($module, ['health', 'bcs', 'milk', 'fhpr'], true);
     $totalRecords = $isPaginator ? $rows->total() : $rows->count();
     $currentPageRows = $rows->count();
     $currentPage = $isPaginator ? $rows->currentPage() : 1;
@@ -58,7 +59,7 @@
     if ($module === 'fhpr') {
         $summaryCards = [
             ['title' => 'Breeding Records', 'value' => number_format($totalRecords), 'description' => 'Records matching current filters', 'icon' => 'fa-clipboard-list'],
-            ['title' => 'Female Animals', 'value' => number_format($fhprSummary['animals']), 'description' => 'Unique animals in the results', 'icon' => 'fa-cow'],
+            ['title' => 'Linked Animals', 'value' => number_format($fhprSummary['animals']), 'description' => 'Unique inventory animals linked to the results', 'icon' => 'fa-cow'],
             ['title' => 'Positive PD', 'value' => number_format($fhprSummary['positive']), 'description' => 'Animals whose latest PD result is positive', 'icon' => 'fa-heart-pulse'],
             ['title' => 'AI Recorded', 'value' => number_format($fhprSummary['with_ai']), 'description' => 'Animals with a recorded AI service', 'icon' => 'fa-syringe'],
         ];
@@ -98,6 +99,40 @@
         <header class="dash-header">
             <div><p class="dash-breadcrumb">Animal Management <span aria-hidden="true">/</span> Breeding</p><h1>{{ $pageTitle }}</h1></div>
             <div class="pf-actions">
+                @php
+                    $longLactationCount = $longLactationGroups->sum(fn ($group) => $group->count());
+                    $longLactationFilters = ['long_lactation' => 1, 'sort' => 'days_in_milk', 'direction' => 'desc'];
+                @endphp
+                <details class="relative z-40">
+                    <summary aria-label="Days in milk notifications, {{ $longLactationCount }} records over 310 days" title="Days in milk notifications"
+                             class="flex cursor-pointer list-none items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold shadow-sm {{ $longLactationCount ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600' }}">
+                        <i class="fa-solid fa-bell" aria-hidden="true"></i>
+                        <span class="rounded-full bg-white px-2 py-0.5 tabular-nums">{{ number_format($longLactationCount) }}</span>
+                    </summary>
+                    <div class="absolute right-0 mt-2 max-h-[70vh] w-[min(85vw,28rem)] overflow-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
+                        <h2 class="font-bold text-slate-900">Over 310 days in milk</h2>
+                        @if($longLactationCount)
+                            <a class="text-sm font-semibold text-blue-800 hover:underline" href="{{ route('ui.fhpr', $longLactationFilters) }}#fhpr-records">View all matching records</a>
+                        @endif
+                        @forelse($longLactationGroups as $cooperativeId => $group)
+                            <div class="mt-3 rounded-lg border border-amber-100 bg-amber-50 p-3">
+                                @if($cooperativeId)
+                                    <a class="font-semibold text-blue-800 hover:underline" href="{{ route('ui.fhpr', $longLactationFilters + ['cooperative_id' => $cooperativeId]) }}#fhpr-records">{{ $group->first()->cooperative_name_display }}</a>
+                                @else
+                                    <p class="font-semibold text-slate-900">Unassigned cooperative</p>
+                                @endif
+                                <p class="mt-1 text-xs font-semibold text-amber-900">{{ $group->count() }} {{ Str::plural('record', $group->count()) }}</p>
+                                <ul class="mt-2 space-y-1 text-xs text-slate-700">
+                                    @foreach($group as $record)
+                                        <li>{{ $record->animal_identifier }} · {{ $record->farmer_name ?: 'Farmer unavailable' }} · {{ $record->days_in_milk }} days</li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @empty
+                            <p class="mt-4 text-sm text-emerald-700">No records are over 310 days in milk.</p>
+                        @endforelse
+                    </div>
+                </details>
                 <a href="{{ route('modules.export', $module) }}" class="dash-button"><i class="fa-solid fa-download" aria-hidden="true"></i> Export</a>
                 @if(auth()->user()->isAdmin())
                     <button type="button" class="dash-button pf-primary" aria-haspopup="dialog" aria-controls="fhpr-csv-import" onclick="document.getElementById('fhpr-csv-import').showModal()">
@@ -122,7 +157,13 @@
         @if($module === 'health')
             @if(auth()->user()->isAdmin())<button type="button" onclick="openHealthEditor()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Activity</button>@endif
         @elseif($module === 'milk')
-            @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('milk-production-form').showModal()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Milk Production</button>@endif
+            @if(auth()->user()->isAdmin())
+                @if($milkReviews->isNotEmpty())
+                    @include('partials.milk-import-review-notifications')
+                @endif
+                <button type="button" class="dash-button" aria-haspopup="dialog" aria-controls="milk-cbed-import-dialog" onclick="document.getElementById('milk-cbed-import-dialog').showModal()"><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Import Milk CBED Excel</button>
+                <button type="button" onclick="document.getElementById('milk-production-form').showModal()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Milk Production</button>
+            @endif
         @elseif($isProduct)
             @if(auth()->user()->isAdmin())<button type="button" onclick="document.getElementById('{{ $module }}-production-form').showModal()" class="dash-button pf-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add {{ $productLabel }} Production</button>@endif
         @elseif($module === 'mtd')
@@ -175,7 +216,8 @@
                 'milk', 'meat', 'manure' => $module === 'milk' ? [
                     ['Total Milk Production', number_format($milkSummary['total_production'], 2).' kg', 'Filtered collection records', 'fa-droplet'],
                     ['Total Milk Traded', number_format($milkSummary['total_traded'], 2).' kg', 'Filtered collection records', 'fa-truck-ramp-box'],
-                    ['Total Value of Milk Production', '₱'.number_format($milkSummary['total_value'], 2), 'Production × price per kilogram', 'fa-peso-sign'],
+                    ['Total Value of Milk Production', '₱'.number_format($milkSummary['total_value'], 2), 'Production × average price per kilogram', 'fa-peso-sign'],
+                    ['Average Price per Kilogram', $milkSummary['average_ytd_price'] === null ? '—' : '₱'.number_format((float) $milkSummary['average_ytd_price'], 2), $milkSummary['ytd_period'], 'fa-calculator'],
                 ] : [
                     ['Total '.$productLabel.' Production', number_format((float) $productSummary->volume, 2).' kg', 'Filtered production records', 'fa-weight-scale'],
                     [$productLabel.' from Other Sources', number_format((float) $productSummary->other_volume, 2).' kg', 'Filtered production records', 'fa-truck-ramp-box'],
@@ -184,7 +226,7 @@
                 default => array_map('array_values', $summaryCards),
             };
         @endphp
-        <section class="dash-kpis" aria-label="{{ $pageTitle }} summary">
+        <section @class(['dash-kpis', 'exit-kpis' => $module === 'exits']) aria-label="{{ $pageTitle }} summary">
             @foreach($metrics as [$title, $value, $description, $icon])
                 @php
                     $hasUnit = str($value)->endsWith([' kg', ' L']);
@@ -228,92 +270,111 @@
     </div>
     @endif
 
-    @if($modernModule)
-        <div class="mb-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
-            @foreach($moduleCharts as [$title, $values, $type, $unit])
-                @include('partials.module-chart', compact('title', 'values', 'type', 'unit'))
-            @endforeach
+    @if($module === 'health')
+        <div class="grid gap-5 xl:grid-cols-2">
+            @include('partials.module-chart', ['title' => 'Monthly treatments', 'values' => $healthSummary['monthly_treatments'], 'type' => 'line', 'unit' => 'Treatments', 'navy' => true])
+            <section class="dash-card min-w-0 overflow-hidden" aria-label="Services by type">
+                <x-breeding-panel-heading title="Services by type" icon="fa-solid fa-kit-medical" tone="blue" />
+                <div class="grid gap-2 p-5 sm:grid-cols-2">
+                    @forelse ($healthSummary['services'] as $service => $count)
+                        <article class="dash-card min-w-0 px-3 py-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="break-words text-xs font-semibold text-slate-700">{{ $service }}</h3>
+                                <p class="shrink-0 text-lg font-bold tabular-nums text-[#002366]">{{ number_format($count) }}</p>
+                            </div>
+                        </article>
+                    @empty
+                        <p class="dash-muted">No matching services.</p>
+                    @endforelse
+                </div>
+            </section>
         </div>
     @endif
     @if($module === 'milk' || $isProduct)
-        <details class="dash-card dash-panel">
-            <summary>Annual and quarterly production totals</summary>
-    @if($module === 'milk')
-        <section class="mb-6">
-            <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
-                <div><h2 class="text-xl font-bold text-[#12345a]">Annual Milk Production</h2><p class="mt-1 text-sm text-slate-500">Yearly totals from dated milk production records; select a year to view its quarters.</p></div>
-                <span class="rounded-lg bg-blue-50 px-3 py-2 text-sm font-bold text-blue-900">Selected year: {{ $selectedYear }}</span>
-            </div>
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                @forelse($milkYearlySummaries as $yearSummary)
-                    <a href="{{ request()->fullUrlWithQuery(['year' => $yearSummary->collected_year, 'quarter' => null]) }}"
-                       class="rounded-xl border bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md {{ (int)$yearSummary->collected_year === $selectedYear ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-200' }}">
-                        <p class="text-sm font-semibold text-slate-500">{{ $yearSummary->collected_year }}</p>
-                        <p class="mt-2 text-2xl font-bold text-slate-900">{{ number_format((float)$yearSummary->total_production, 2) }} <span class="text-sm font-semibold text-slate-500">kg produced</span></p>
-                        <div class="mt-3 space-y-1 text-sm text-slate-600">
-                            <p>Milk traded: <b class="text-slate-800">{{ number_format((float)$yearSummary->total_traded, 2) }} kg</b></p>
-                            <p>Production value: <b class="text-slate-800">₱{{ number_format((float)$yearSummary->total_value, 2) }}</b></p>
+        @php
+            $annualProduction = $isProduct ? $productYearly : $milkYearlySummaries;
+            $quarterlyProduction = $isProduct ? $productQuarterly : $milkQuarterSummaries;
+            $secondaryProductionField = $isProduct ? 'total_other_sources' : 'total_traded';
+        @endphp
+        <div class="grid items-start gap-5 xl:grid-cols-2">
+            @include('partials.module-chart', ['title' => 'Monthly '.$module.' production', 'values' => $isProduct ? $productMonthly : $milkMonthlyProduction, 'type' => 'line', 'unit' => 'kg', 'navy' => true])
+            <section class="dash-card dash-panel xl:self-stretch" aria-labelledby="production-totals">
+                <h2 id="production-totals" class="mb-4 font-semibold text-[#002366]">Annual and quarterly production totals</h2>
+                <div class="space-y-3">
+                    <section aria-labelledby="annual-production-totals">
+                        <h3 id="annual-production-totals" class="mb-1 text-sm font-semibold text-[#002366]">Annual {{ $productLabel }} Production</h3>
+                        <div class="dash-table-wrap">
+                            <table class="w-full text-left text-xs tabular-nums">
+                                <thead class="bg-slate-100 text-slate-700"><tr>
+                                    <th scope="col" class="px-2 py-1.5">Year</th><th scope="col" class="px-2 py-1.5 text-right">Produced (kg)</th>
+                                    <th scope="col" class="px-2 py-1.5 text-right">{{ $isProduct ? 'Other sources (kg)' : 'Traded (kg)' }}</th><th scope="col" class="px-2 py-1.5 text-right">Value (₱)</th>
+                                </tr></thead>
+                                <tbody class="divide-y divide-slate-200">
+                                    @forelse($annualProduction as $yearSummary)
+                                        @php
+                                            $yearSelected = (int) $yearSummary->collected_year === $selectedYear;
+                                        @endphp
+                                        <tr @class(['bg-blue-50' => $yearSelected])>
+                                            <th scope="row" class="px-2 py-1.5"><a class="pf-profile-link" @if($yearSelected) aria-current="true" @endif href="{{ request()->fullUrlWithQuery(['year' => $yearSummary->collected_year, 'quarter' => null, 'date' => null, 'page' => null]) }}">{{ $yearSummary->collected_year }}</a></th>
+                                            <td class="px-2 py-1.5 text-right">{{ number_format($yearSummary->total_production, 2) }}</td>
+                                            <td class="px-2 py-1.5 text-right">{{ number_format($yearSummary->{$secondaryProductionField}, 2) }}</td>
+                                            <td class="px-2 py-1.5 text-right">{{ number_format($yearSummary->total_value, 2) }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="4" class="px-2 py-2 text-slate-500">No dated production records match these filters.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
                         </div>
-                    </a>
-                @empty
-                    <p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">No dated milk production records are available for the active filters.</p>
-                @endforelse
-            </div>
-        </section>
-
-        <section class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div><h2 class="text-xl font-bold text-[#12345a]">Quarterly Production — {{ $selectedYear }}</h2><p class="mt-1 text-sm text-slate-500">Totals use each record's actual collection date.</p></div>
-                <span class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">Selected year: {{ $selectedYear }}</span>
-            </div>
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                @foreach($milkQuarterSummaries as $quarter)
-                    <a href="{{ request()->fullUrlWithQuery(['year' => $selectedYear, 'quarter' => $quarter['name']]) }}"
-                       class="rounded-xl border p-4 transition hover:shadow-md {{ $quarter['selected'] ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-100' : 'border-slate-200 bg-white' }}">
-                        <div class="flex items-start justify-between gap-2"><h3 class="text-lg font-bold text-slate-900">{{ $quarter['name'] }}</h3><span class="text-xs font-medium text-slate-500">{{ $quarter['months'] }}</span></div>
-                        <p class="mt-3 text-2xl font-bold text-slate-900">{{ number_format($quarter['total_production'], 2) }} <span class="text-sm font-semibold text-slate-500">kg</span></p>
-                        <div class="mt-3 space-y-1 text-sm text-slate-600">
-                            <p>Milk traded: <b class="text-slate-800">{{ number_format($quarter['total_traded'], 2) }} kg</b></p>
-                            <p>Production value: <b class="text-slate-800">₱{{ number_format($quarter['total_value'], 2) }}</b></p>
-                            <p>Collection records: <b class="text-slate-800">{{ number_format($quarter['record_count']) }}</b></p>
+                    </section>
+                    <section aria-labelledby="quarterly-production-totals">
+                        <h3 id="quarterly-production-totals" class="mb-1 text-sm font-semibold text-[#002366]">Quarterly Production · {{ $selectedYear }}</h3>
+                        <div class="dash-table-wrap">
+                            <table class="w-full text-left text-xs tabular-nums">
+                                <thead class="bg-slate-100 text-slate-700"><tr>
+                                    <th scope="col" class="px-2 py-1.5">Quarter</th><th scope="col" class="px-2 py-1.5 text-right">Produced (kg)</th>
+                                    <th scope="col" class="px-2 py-1.5 text-right">{{ $isProduct ? 'Other sources (kg)' : 'Traded (kg)' }}</th><th scope="col" class="px-2 py-1.5 text-right">Value (₱)</th>
+                                    <th scope="col" class="px-2 py-1.5 text-right">Records</th>
+                                </tr></thead>
+                                <tbody class="divide-y divide-slate-200">
+                                    @foreach($quarterlyProduction as $quarter)
+                                        <tr @class(['bg-blue-50' => $quarter['selected']])>
+                                            <th scope="row" class="px-2 py-1.5"><a class="pf-profile-link" title="{{ $quarter['months'] }}" @if($quarter['selected']) aria-current="true" @endif href="{{ request()->fullUrlWithQuery(['year' => $selectedYear, 'quarter' => $quarter['filter_value'] ?? $quarter['name'], 'date' => null, 'page' => null]) }}">{{ $quarter['name'] }}</a></th>
+                                            <td class="px-2 py-1.5 text-right">{{ number_format($quarter['total_production'], 2) }}</td>
+                                            <td class="px-2 py-1.5 text-right">{{ number_format($quarter[$secondaryProductionField], 2) }}</td>
+                                            <td class="px-2 py-1.5 text-right">{{ number_format($quarter['total_value'], 2) }}</td>
+                                            <td class="px-2 py-1.5 text-right">{{ number_format($quarter['record_count']) }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
                         </div>
-                    </a>
-                @endforeach
-            </div>
-
-        </section>
+                    </section>
+                </div>
+            </section>
+        </div>
     @endif
 
-    @if($isProduct)
-        <section class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 class="mb-4 text-xl font-bold text-[#12345a]">Annual {{ $productLabel }} Production</h2>
-            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                @forelse($productYearly as $year)
-                    <a href="{{ url('/'.$module).'?'.http_build_query(array_replace(request()->except(['page', 'quarter', 'date']), ['year' => $year->year])) }}" class="rounded-xl border p-4 hover:bg-sky-50 {{ (string) ($productFilters['year'] ?? '') === (string) $year->year ? 'border-blue-500 bg-blue-50' : 'border-slate-200' }}">
-                        <span class="text-sm font-semibold text-slate-600">{{ $year->year }}</span><span class="mt-2 block text-xl font-bold">{{ number_format((float) $year->volume, 2) }} kg</span>
-                    </a>
-                @empty
-                    <p class="text-sm text-slate-500">No dated {{ $module }} production records match these filters.</p>
-                @endforelse
-            </div>
+    @if($module === 'exits')
+        <section class="dash-card dash-panel" aria-labelledby="mortality-by-year">
+            <div class="dash-panel-heading"><h2 id="mortality-by-year">Mortality by year</h2></div>
+            @if($mortalityByYear->isNotEmpty())
+                <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+                    @foreach($mortalityByYear as $year)
+                        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <dt class="text-sm font-semibold text-[#002366]">{{ $year->exit_year ?? 'No exit date' }}</dt>
+                            <dd class="mt-1 text-xl font-bold tabular-nums">{{ number_format($year->deaths) }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+            @else
+                <p class="dash-muted">No mortality records match the current filters.</p>
+            @endif
         </section>
-        <section class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 class="mb-4 text-xl font-bold text-[#12345a]">Quarterly {{ $productLabel }} Production{{ isset($productFilters['year']) ? ' · '.$productFilters['year'] : ' · All Years' }}</h2>
-            <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-                @foreach(range(1, 4) as $quarter)
-                    <a href="{{ url('/'.$module).'?'.http_build_query(array_replace(request()->except(['page', 'date']), ['quarter' => $quarter])) }}" class="rounded-xl border p-4 hover:bg-sky-50 {{ (int) ($productFilters['quarter'] ?? 0) === $quarter ? 'border-blue-500 bg-blue-50' : 'border-slate-200' }}">
-                        <span class="text-sm font-semibold text-slate-600">Q{{ $quarter }}</span><span class="mt-2 block text-xl font-bold">{{ number_format((float) ($productQuarterly[$quarter] ?? 0), 2) }} kg</span>
-                    </a>
-                @endforeach
-            </div>
-        </section>
-    @endif
-
-        </details>
     @endif
 
     {{-- RECORDS TABLE --}}
-    <section @if(in_array($module, ['health', 'bcs', 'milk'], true)) id="{{ $module }}-records-panel" data-async-records-panel @elseif($module === 'fhpr') id="fhpr-records" @endif
+    <section @if($asyncPager) id="{{ $module === 'fhpr' ? 'fhpr-records' : $module.'-records-panel' }}" data-async-records-panel @endif
         @class(['dash-card breeding-directory breeding-table-anchor' => $modernModule || $module === 'fhpr',
             'pcc-records-panel overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm' => !$modernModule && $module !== 'fhpr'])>
 
@@ -323,7 +384,7 @@
                 @if($modernModule)
                     <p class="dash-muted" role="status">{{ number_format($totalRecords) }} matching records</p>
                 @elseif(!in_array($module, ['health', 'meat', 'manure', 'mtd', 'exits'], true))
-                    <p class="mt-1 text-sm text-slate-500">{{ match($module) { 'fhpr' => 'View and search breeding summary records for female animals with a recorded classification.', 'milk' => 'Search and filter milk collection records.', default => 'View, search, import, and manage your records.' } }}</p>
+                    <p class="mt-1 text-sm text-slate-500">{{ match($module) { 'fhpr' => 'Search saved breeding and reproductive records.', 'milk' => 'Search and filter milk collection records.', default => 'View, search, import, and manage your records.' } }}</p>
                 @endif
             </div>
             <div class="{{ $modernModule || $module === 'fhpr' ? 'pf-actions' : 'flex gap-2' }}">
@@ -433,6 +494,9 @@
                     </select>
                 </div>
             @elseif($module === 'bcs')
+                @if (isset($bcsFilters['carabao_id']))
+                    <input type="hidden" name="carabao_id" value="{{ $bcsFilters['carabao_id'] }}">
+                @endif
                 <div>
                     <label for="bcs-cooperative-filter" class="filter-label">Cooperative</label>
                     <select id="bcs-cooperative-filter" name="cooperative_id" class="filter-input">
@@ -455,7 +519,7 @@
                 <div><label for="bcs-date-to" class="filter-label">Record Date To</label><input id="bcs-date-to" type="date" name="date_to" value="{{ $bcsFilters['date_to'] ?? '' }}" class="filter-input"></div>
             @elseif($isProduct)
                 <div><label for="product-filter-cooperative" class="filter-label">Cooperative</label><select id="product-filter-cooperative" name="cooperative_id" class="filter-input"><option value="">All Cooperatives</option>@foreach($productCooperatives as $cooperative)<option value="{{ $cooperative->id }}" @selected((string) ($productFilters['cooperative_id'] ?? '') === (string) $cooperative->id)>{{ $cooperative->cooperative_name }}</option>@endforeach</select></div>
-                <div><label for="product-filter-year" class="filter-label">Year</label><select id="product-filter-year" name="year" class="filter-input"><option value="">All Years</option>@foreach($productYearly as $year)<option value="{{ $year->year }}" @selected((string) ($productFilters['year'] ?? '') === (string) $year->year)>{{ $year->year }}</option>@endforeach</select></div>
+                <div><label for="product-filter-year" class="filter-label">Year</label><select id="product-filter-year" name="year" class="filter-input"><option value="">All Years</option>@foreach($productYearly as $year)<option value="{{ $year->collected_year }}" @selected((string) ($productFilters['year'] ?? '') === (string) $year->collected_year)>{{ $year->collected_year }}</option>@endforeach</select></div>
                 <div><label for="product-filter-quarter" class="filter-label">Quarter</label><select id="product-filter-quarter" name="quarter" class="filter-input"><option value="">All Quarters</option>@foreach(range(1,4) as $quarter)<option value="{{ $quarter }}" @selected((int) ($productFilters['quarter'] ?? 0) === $quarter)>Q{{ $quarter }}</option>@endforeach</select></div>
                 <div><label for="product-filter-date" class="filter-label">Production Date</label><input id="product-filter-date" type="date" name="date" value="{{ $productFilters['date'] ?? '' }}" class="filter-input"></div>
             @elseif($module === 'mtd')
@@ -468,6 +532,15 @@
                 <div><label for="exit-filter-date" class="filter-label">Exit Date</label><input id="exit-filter-date" type="date" name="date" value="{{ $filters['date'] ?? '' }}" class="filter-input"></div>
             @endif
             @if($module === 'milk')
+                <div>
+                    <label for="milk-source-filter" class="filter-label">Record source</label>
+                    <select id="milk-source-filter" name="milk_source" class="filter-input">
+                        <option value="">All sources</option>
+                        @foreach($milkSources as $source => $label)
+                            <option value="{{ $source }}" @selected($milkFilters['milk_source'] === $source)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div>
                     <label for="cooperative_id" class="filter-label">Cooperative</label>
                     <select id="cooperative_id" name="cooperative_id" class="filter-input">
@@ -522,6 +595,10 @@
                         <input type="checkbox" name="overdue_calves" value="1" @checked($fhprFilters['overdue_calves'] ?? false) class="rounded border-slate-300">
                         280+ days, calf drop not reported
                     </label>
+                    <label class="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" name="long_lactation" value="1" @checked($fhprFilters['long_lactation'] ?? false) class="rounded border-slate-300">
+                        Over 310 days in milk
+                    </label>
                 </div>
                 <noscript><button type="submit" class="dash-button">Apply Filters</button></noscript>
             @endif
@@ -570,6 +647,7 @@
 
                                 $columnLabel = match ($columnKey) {
                                     'cooperative_name_display' => $module === 'fhpr' ? 'Cooperative' : 'Cooperative Name',
+                                    'milk_source' => 'Record Source',
                                     'year_collected' => 'Year Collected',
                                     'collection_period' => 'AM / PM',
                                     'bulk_kg' => 'Bulk (kg)',
@@ -664,11 +742,20 @@
                                 @endphp
 
                                 <td class="td {{ $module === 'mtd' && $columnKey === 'remarks' ? 'min-w-[20rem] max-w-[32rem]' : 'max-w-xs' }} {{ $wrapCell ? 'whitespace-normal' : 'whitespace-nowrap' }} {{ $wrapMilkCooperative ? 'break-words' : '' }}">
-                                    @if($module === 'fhpr' && $columnKey === 'days_in_milk')
+                                    @if($module === 'milk' && $columnKey === 'milk_source')
+                                        {{ $milkSources[$value] ?? $value }}
+                                    @elseif($module === 'fhpr' && $columnKey === 'days_in_milk')
                                         <div x-data="fhprMilkDate(@js($row->id), @js($value), @js($row->_lactation_start_date), @js($row->_lactation_start_display))" @fhpr-dry-off-updated.window="update($event.detail)">
                                             <div x-text="days===null||days===''?'—':days">{{ $value !== null && $value !== '' ? $value : '—' }}</div>
                                             <div x-show="startDate" x-text="displayDate" title="Lactation start date" class="mt-1 text-xs text-slate-500">{{ $row->_lactation_start_display }}</div>
                                         </div>
+                                    @elseif($module === 'fhpr' && $columnKey === 'body_condition_score')
+                                        @if ($value !== null)
+                                            <a href="{{ route('ui.bcs', ['carabao_id' => $row->_inventory_id]) }}#bcs-records-panel" class="font-semibold text-blue-700 underline" aria-label="View BCS history for {{ $row->animal_identifier }}">{{ $value }}</a>
+                                            <div class="mt-1 text-xs text-slate-500">{{ $row->_bcs_record_date }}</div>
+                                        @else
+                                            &mdash;
+                                        @endif
                                     @elseif($module === 'fhpr' && $columnKey === 'parity')
                                         <div x-data="fhprCalfViewer(@js(route('fhpr.calves', $row->id)))">
                                             <button type="button" class="inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 font-bold tabular-nums text-blue-700 hover:bg-blue-50 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600" @click="open()" title="View calves" aria-haspopup="dialog" aria-label="Parity {{ filled($value) ? $value : 'unrecorded' }}. View calves for {{ $row->animal_identifier }}">
@@ -854,13 +941,15 @@
         </div>
 
         @if ($isPaginator)
-            @include('partials.server-table-pagination', [
-                'paginator' => $rows,
-                'isAsyncPager' => in_array($module, ['health', 'bcs', 'milk'], true),
-                'unfilteredTotal' => $module === 'health' ? $healthSummary['activities'] : null,
-            ])
+            @if($module === 'fhpr')<div data-fhpr-pager>@endif
+                @include('partials.server-table-pagination', [
+                    'paginator' => $rows,
+                    'isAsyncPager' => $asyncPager,
+                    'unfilteredTotal' => $module === 'health' ? $healthSummary['activities'] : null,
+                ])
+            @if($module === 'fhpr')</div>@endif
         @endif
-        @if(in_array($module, ['health', 'bcs', 'milk'], true))
+        @if($asyncPager)
             <p data-async-pagination-message role="status" class="px-5 text-sm text-slate-600"></p>
         @endif
     </section>
@@ -884,8 +973,11 @@
             </form>
         </dialog>
     @if($module === 'milk')
+        @if(auth()->user()->isAdmin())
+            @include('milk-cbed-import', $cbedImport)
+        @endif
         <dialog id="milk-production-form" aria-labelledby="milk-production-title" class="m-auto max-h-[92vh] w-11/12 max-w-4xl overflow-auto breeding-pane rounded-xl bg-white p-0 shadow-xl backdrop:bg-slate-950/60"
-            x-data="milkProductionEntry(@js($milkCooperatives), @js($milkFarmers), @js($milkAnimals), @js((string) old('cooperative_id', '')), @js((string) old('farmer_id', '')), @js((string) old('carabao_id', '')), @js(old('number_of_cows', '')))"
+            x-data="milkProductionEntry(@js($milkCooperatives), @js($milkFarmers), @js($milkAnimals), @js((string) old('cooperative_id', '')), @js((string) old('farmer_id', '')), @js((string) old('carabao_id', '')), @js(old('number_of_cows', '')), @js($milkContacts), @js(old('milk_source', '')), @js((string) old('agricultural_contact_id', '')))"
             @if($errors->milkProduction->any()) x-init="$el.showModal()" @endif>
             <form method="post" action="{{ route('milk.production.store') }}">
                 @csrf
@@ -897,18 +989,38 @@
                     @if($errors->milkProduction->any())
                         <ul role="alert" class="rounded-lg bg-rose-50 p-3 text-sm text-rose-800 sm:col-span-2">@foreach($errors->milkProduction->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
                     @endif
+                    <label class="text-sm font-semibold sm:col-span-2">Record source
+                        <select name="milk_source" x-model="source" @change="contact = ''; openPicker = ''" required class="filter-input mt-1">
+                            <option value="">Select record source</option>
+                            @foreach($milkSources as $key => $label)
+                                <option value="{{ $key }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <div class="grid min-w-0 gap-4 sm:col-span-2 sm:grid-cols-2">
+                    <label x-show="source && source !== 'cooperative'" x-cloak class="text-sm font-semibold sm:col-span-2">
+                        <span x-text="source === 'private-farmers' ? 'Private farmer' : 'Milk collector or producer'"></span>
+                        <select name="agricultural_contact_id" x-model="contact" :disabled="!source || source === 'cooperative'" :required="source && source !== 'cooperative'" class="filter-input mt-1">
+                            <option value="" x-text="contactOptions.length ? 'Select a contact' : 'No contacts available'"></option>
+                            <template x-for="item in contactOptions" :key="item.id"><option :value="String(item.id)" x-text="item.label"></option></template>
+                        </select>
+                    </label>
+                    <p x-show="source && source !== 'cooperative' && !contactOptions.length" x-cloak class="text-sm text-slate-600 sm:col-span-2">
+                        <a x-show="source === 'private-farmers'" class="pf-profile-link" href="{{ route('ui.private-farmers') }}">Open Private Farmers</a>
+                        <a x-show="source === 'milk-contacts'" class="pf-profile-link" href="{{ route('ui.milk-contacts') }}">Open Milk Collectors and Producers</a>
+                    </p>
                     @foreach(['cooperative' => ['Cooperative', 'cooperative_id'], 'farmer' => ['Farmer', 'farmer_id'], 'animal' => ['Animal No.', 'carabao_id']] as $picker => [$title, $field])
                         @if($picker === 'animal')
-                            <label class="text-sm font-semibold">Number of Cows<input type="number" name="number_of_cows" x-model.number="cows" @input="if(Number($event.target.value)!==1){animal='';if(openPicker==='animal')openPicker=''}" min="0" step="1" required class="filter-input mt-1"></label>
+                            <label class="text-sm font-semibold">Number of Cows <span x-show="source && source !== 'cooperative'" class="font-normal text-slate-500">(optional)</span><input type="number" name="number_of_cows" x-model.number="cows" @input="if(Number($event.target.value)!==1){animal='';if(openPicker==='animal')openPicker=''}" min="0" step="1" :required="source === 'cooperative'" class="filter-input mt-1"></label>
                         @endif
-                        <div class="relative text-sm" @if($picker === 'animal') x-show="Number(cows)===1" @endif
+                        <div class="relative text-sm" x-show="(!source || source === 'cooperative'){{ $picker === 'animal' ? ' && Number(cows) === 1' : '' }}"
                             @click.outside="if(openPicker==='{{ $picker }}')openPicker=''"
                             @keydown.escape="if(openPicker==='{{ $picker }}'){$event.stopPropagation();$event.preventDefault();openPicker='';$el.querySelector('button').focus()}">
                             <span id="milk-{{ $picker }}-label" class="font-semibold">{{ $title }}</span>
-                            <input type="hidden" name="{{ $field }}" :value="{{ $picker }}" @if($picker === 'animal') :disabled="Number(cows)!==1" @endif>
+                            <input type="hidden" name="{{ $field }}" :value="{{ $picker }}" :disabled="source !== 'cooperative'{{ $picker === 'animal' ? ' || Number(cows) !== 1' : '' }}">
                             <button type="button" class="filter-input mt-1 flex items-center justify-between gap-2 text-left disabled:opacity-60"
                                 aria-labelledby="milk-{{ $picker }}-label milk-{{ $picker }}-value" aria-controls="milk-{{ $picker }}-choices" :aria-expanded="openPicker==='{{ $picker }}'"
-                                :disabled="pickerDisabled('{{ $picker }}')" @click="togglePicker('{{ $picker }}', $el.parentElement)">
+                                :disabled="!source || pickerDisabled('{{ $picker }}')" @click="togglePicker('{{ $picker }}', $el.parentElement)">
                                 <span id="milk-{{ $picker }}-value" x-text="pickerValue('{{ $picker }}')"></span>
                                 <i class="fa-solid fa-chevron-down text-xs text-slate-500" aria-hidden="true"></i>
                             </button>
@@ -931,10 +1043,11 @@
                     <label class="text-sm font-semibold">Total Milk Production (kg)<input type="number" name="total_liters" min="0" max="999999.99" step="0.01" value="{{ old('total_liters') }}" required class="filter-input mt-1"></label>
                     <label class="text-sm font-semibold">Price per Kilogram (₱)<input type="number" name="price_per_kg" min="0" step="0.01" value="{{ old('price_per_kg') }}" required class="filter-input mt-1"></label>
                     <label class="text-sm font-semibold">Milk Traded (kg)<input type="number" name="milk_traded" min="0" step="0.01" value="{{ old('milk_traded') }}" required class="filter-input mt-1"></label>
+                    </div>
                 </div>
                 <footer class="flex justify-end gap-2 border-t bg-slate-50 p-4">
                     <button type="button" onclick="this.closest('dialog').close()" class="dash-button">Cancel</button>
-                    <button type="submit" :disabled="!cooperative || !farmer" class="cbed-save-button">Save Record</button>
+                    <button type="submit" :disabled="!source || (source === 'cooperative' ? !cooperative || !farmer : !contact)" class="cbed-save-button">Save Record</button>
                 </footer>
             </form>
         </dialog>
@@ -978,9 +1091,12 @@
 @if(in_array($module, ['milk', 'mtd', 'exits'], true))
 @push('scripts')
 <script>
-function milkProductionEntry(cooperatives, farmers, animals, cooperative, farmer, animal, cows) {
+function milkProductionEntry(cooperatives, farmers, animals, cooperative, farmer, animal, cows, contacts, source, contact) {
     return {
-        cooperative, farmer, animal, cows, openPicker:'', query:'',
+        cooperative, farmer, animal, cows, source, contact, openPicker:'', query:'',
+        get contactOptions() {
+            return contacts.filter(item => item.source === this.source);
+        },
         options(picker) {
             if(picker==='cooperative')return cooperatives.map(item=>({id:item.id,name:item.cooperative_name}));
             if(picker==='farmer')return farmers.filter(item=>String(item.cooperative_id)===this.cooperative);
@@ -1150,13 +1266,14 @@ function mtdRecordActions(baseUrl, results) {
 @endif
 @endif
 
-@if(in_array($module, ['health', 'bcs', 'milk'], true))
+@if($asyncPager)
 @push('scripts')
 <script>
 const recordsPanel=document.querySelector('[data-async-records-panel]');
 if(recordsPanel){
+    const keepPageInUrl=recordsPanel.id==='fhpr-records';
     const address=new URL(window.location.href);
-    if(address.searchParams.has('page') || address.searchParams.has('per_page')){
+    if(!keepPageInUrl && (address.searchParams.has('page') || address.searchParams.has('per_page'))){
         address.searchParams.delete('page');
         address.searchParams.delete('per_page');
         window.history.replaceState(window.history.state,'',address);
@@ -1168,7 +1285,7 @@ if(recordsPanel){
         const request=new AbortController();
         pageRequest=request;
         const message=recordsPanel.querySelector('[data-async-pagination-message]');
-        message.textContent='Loading records…';
+        message.textContent=keepPageInUrl?'':'Loading records…';
         recordsPanel.setAttribute('aria-busy','true');
         try{
             const response=await fetch(url,{signal:request.signal});
@@ -1182,16 +1299,30 @@ if(recordsPanel){
             if (filters && replacementFilters) {
                 const size = filters.elements.namedItem('per_page');
                 if (size) size.value = replacementFilters.elements.namedItem('per_page').value;
-                replacementFilters.replaceWith(filters);
+                if(!keepPageInUrl)replacementFilters.replaceWith(filters);
             }
-            recordsPanel.replaceChildren(...page.childNodes);
+            if(keepPageInUrl){
+                const rows=page.querySelector('.fhpr-data-table > tbody');
+                const pager=page.querySelector('[data-fhpr-pager]');
+                if(!rows || !pager)throw new Error('Could not load records.');
+                recordsPanel.querySelector('.fhpr-data-table > tbody').replaceWith(rows);
+                recordsPanel.querySelector('[data-fhpr-pager]').replaceWith(pager);
+                const headings=recordsPanel.querySelectorAll('.fhpr-data-table thead a[href]');
+                const replacementHeadings=page.querySelectorAll('.fhpr-data-table thead a[href]');
+                headings.forEach((heading,index)=>{ heading.href=replacementHeadings[index].href; });
+                const address=new URL(url,window.location.href);
+                address.hash=recordsPanel.id;
+                window.history.replaceState(window.history.state,'',address);
+            }else{
+                recordsPanel.replaceChildren(...page.childNodes);
+            }
             (recordsPanel.querySelector(focusSelector)
                 || recordsPanel.querySelector('[data-async-page-jump], [data-async-page-status]'))?.focus({preventScroll:true});
         }catch(error){
             if(request.signal.aborted)return;
             message.textContent='Could not load records. Please try again.';
             const size=recordsPanel.querySelector('[data-async-page-size] select');
-            const original=[...size.options].find(option=>option.defaultSelected);
+            const original=size && [...size.options].find(option=>option.defaultSelected);
             if(original)size.value=original.value;
         }finally{
             if(pageRequest===request){

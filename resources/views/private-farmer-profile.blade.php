@@ -10,11 +10,12 @@
 @endpush
 
 @section('content')
+    @if ($tab !== 'dashboard' && !($databaseMilk ?? false))
     @php
         $worksheetUrl = [
             'contact' => $farmer->id, 'tab' => $tab,
             'sheet' => $sheetIndex, 'per_page' => $records->perPage(),
-        ];
+        ] + ($tab === 'milk' ? ['milk_view' => 'workbook'] : []);
         $tableUrl = $worksheetUrl + ['q' => $search, 'column' => $searchColumn, 'sort' => $sort, 'direction' => $direction];
         $returnUrl = route('ui.private-farmers.profile', $tableUrl + ['page' => $records->currentPage()]).'#private-worksheet';
         $editing = $selectedRow !== null && $mode === 'edit';
@@ -22,7 +23,16 @@
         $ageColumn = $tab === 'inventory'
             ? array_search('age (mo.)', array_map(fn ($label) => strtolower(trim((string) $label)), $sheet['headers'] ?? []), true)
             : false;
-        $displayRecordValue = static function ($field, $value) use ($ageColumn) {
+        $displayHeaders = array_replace($sheet['headers'] ?? [], $columns);
+        $dateColumns = array_filter($displayHeaders, [\App\Support\PrivateFarmerWorkbook::class, 'isDateColumn']);
+        $calvingIntervalColumns = array_filter($displayHeaders, fn ($label) => preg_match('/^calving interval\b/i', trim((string) $label)));
+        $displayRecordValue = static function ($field, $value) use ($ageColumn, $dateColumns, $calvingIntervalColumns) {
+            if (isset($dateColumns[$field])) {
+                return \App\Support\PrivateFarmerWorkbook::displayDate($value);
+            }
+            if (isset($calvingIntervalColumns[$field]) && is_numeric($value) && is_finite((float) $value)) {
+                return number_format((float) $value, 0, '.', '');
+            }
             if ($field !== $ageColumn || !is_numeric($value) || !is_finite((float) $value) || $value < 0) {
                 return $value ?? '—';
             }
@@ -36,6 +46,7 @@
             return $years.($years === 1 ? ' yr' : ' yrs').($remainingMonths ? ' '.$remainingMonths.' mo' : '');
         };
     @endphp
+    @endif
 <div class="livestock-dashboard private-farmer-workspace">
     <header class="dash-header">
         <div class="min-w-0">
@@ -43,6 +54,7 @@
             <h1>{{ $farmer->name }}</h1>
         </div>
         <div class="pf-actions print:hidden">
+            <a class="dash-button" href="{{ route('ui.private-farmers.print', $farmer->id) }}"><i class="fa-solid fa-print" aria-hidden="true"></i> Print animal summary</a>
             @if ($hasWorkbook)
                 <a class="dash-button" href="{{ route('ui.private-farmers.export', $farmer->id) }}"><i class="fa-solid fa-download" aria-hidden="true"></i> Export Workbook</a>
             @endif
@@ -102,8 +114,8 @@
     <section class="dash-card" aria-labelledby="farmer-animal-management">
         <div class="dash-panel-heading pf-section-heading"><h2 id="farmer-animal-management">Animal Management</h2></div>
         <nav class="pf-tabs" aria-label="Animal Management">
-            @foreach ($tabs as $key => [$label])
-                <a href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => $key, 'per_page' => $records->perPage()]) }}#farmer-animal-management"
+            @foreach (['dashboard' => ['Dashboard']] + $tabs as $key => [$label])
+                <a href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => $key, 'per_page' => isset($records) ? $records->perPage() : \App\Support\TablePagination::size(request())]) }}#farmer-animal-management"
                    @if ($tab === $key) aria-current="page" @endif
                    class="pf-tab">
                     {{ $label }}
@@ -111,6 +123,35 @@
             @endforeach
         </nav>
 
+        @if ($tab === 'milk')
+            <nav class="pf-tabs pf-worksheets" aria-label="Milk Production sources">
+                <a class="pf-tab" @if($databaseMilk ?? false) aria-current="page" @endif href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => 'milk', 'per_page' => $records->perPage()]) }}#private-milk-records">Milk Production Records</a>
+                <a class="pf-tab" @unless($databaseMilk ?? false) aria-current="page" @endunless href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => 'milk', 'milk_view' => 'workbook', 'per_page' => $records->perPage()]) }}#private-worksheet">Workbook Worksheets</a>
+            </nav>
+        @endif
+
+        @if ($tab === 'dashboard')
+            <div class="p-5" aria-labelledby="private-farmer-breeding-summary">
+                <h3 id="private-farmer-breeding-summary" class="mb-3 font-semibold text-[#002366]">Breeding summary</h3>
+                <dl class="grid gap-4 sm:grid-cols-3">
+                    @foreach ($breedingTotals as $label => $total)
+                        <div class="dash-card dash-kpi">
+                            <dt class="text-sm font-semibold text-slate-600">{{ $label }}</dt>
+                            <dd class="dash-kpi-value">{{ number_format($total) }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+            </div>
+            <section class="border-t border-slate-200 p-5" aria-labelledby="private-farmer-milk-summary">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 id="private-farmer-milk-summary" class="font-semibold text-[#002366]">Milk Production</h3>
+                    <a class="dash-button pf-action" href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => 'milk']) }}#private-milk-records">View milk records</a>
+                </div>
+                @include('partials.private-farmer-milk-totals')
+            </section>
+        @elseif ($databaseMilk ?? false)
+            @include('partials.private-farmer-milk-records')
+        @else
         <div id="private-worksheet" class="dash-panel-heading pf-section-heading">
             <div>
             <h3>{{ $tabTitle }}</h3>
@@ -180,11 +221,11 @@
             <dialog x-data x-init="$el.showModal()" class="pf-dialog m-auto w-[94vw] max-w-3xl p-5" aria-labelledby="private-record-details">
                 <h2 id="private-record-details" class="mb-4 text-lg font-bold">{{ $mode === 'delete' ? 'Delete Record' : 'Record Details' }}</h2>
                 <dl class="pf-details">
-                    @foreach (array_replace($sheet['headers'], $columns) as $field => $label)
+                    @foreach ($displayHeaders as $field => $label)
                         @if (filled($label) && filled($selectedRow[$field] ?? null))
                             <div>
                                 <dt>{{ $label }}</dt>
-                                <dd @class(['whitespace-nowrap' => $field === $ageColumn])>{{ $displayRecordValue($field, $selectedRow[$field]) }}</dd>
+                                <dd @class(['whitespace-nowrap' => $field === $ageColumn || isset($dateColumns[$field])])>{{ $displayRecordValue($field, $selectedRow[$field]) }}</dd>
                             </div>
                         @endif
                     @endforeach
@@ -208,7 +249,7 @@
             <nav class="pf-tabs pf-worksheets" aria-label="Workbook worksheets">
                 @foreach ($sheets as $index => $option)
                     <a class="pf-tab" @if ($index === $sheetIndex) aria-current="page" @endif
-                       href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => $tab, 'sheet' => $index, 'per_page' => $records->perPage()]) }}#private-worksheet">{{ $option['title'] }}</a>
+                       href="{{ route('ui.private-farmers.profile', array_replace($worksheetUrl, ['sheet' => $index])) }}#private-worksheet">{{ $option['title'] }}</a>
                 @endforeach
             </nav>
         @endif
@@ -245,7 +286,7 @@
                         @foreach ($columns as $field => $label)
                             @if (filled($label))
                                 @php($sortUrl = route('ui.private-farmers.profile', array_replace($tableUrl, ['sort' => $field, 'direction' => (string) $field === $sort && $direction === 'asc' ? 'desc' : 'asc'])))
-                                <x-private-farmer-sort :field="$field" :sort="$sort" :direction="$direction" :href="$sortUrl.'#private-worksheet'">{{ $label }}</x-private-farmer-sort>
+                                <x-private-farmer-sort :field="$field" :sort="$sort" :direction="$direction" :href="$sortUrl.'#private-worksheet'" :class="isset($calvingIntervalColumns[$field]) ? 'text-center' : ''">{{ $label }}</x-private-farmer-sort>
                             @else
                                 <th scope="col" class="pf-table-heading"></th>
                             @endif
@@ -258,7 +299,7 @@
                         <tr>
                             <td class="px-5 py-3">{{ $records->firstItem() + $loop->index }}</td>
                             @foreach ($columns as $field => $label)
-                                <td @class(['px-5 py-3', 'whitespace-nowrap' => $field === $ageColumn])>{{ $displayRecordValue($field, data_get($record, $field)) }}</td>
+                                <td @class(['px-5 py-3', 'whitespace-nowrap' => $field === $ageColumn || isset($dateColumns[$field]), 'text-center' => isset($calvingIntervalColumns[$field])])>{{ $displayRecordValue($field, data_get($record, $field)) }}</td>
                             @endforeach
                             @if ($sheet)
                                 <td class="whitespace-nowrap px-5 py-3 print:hidden">
@@ -284,6 +325,7 @@
             </table>
         </div>
         @include('partials.server-table-pagination', ['paginator' => $records, 'filterParams' => request()->except(['page', 'per_page', 'mode', 'record', 'revision'])])
+        @endif
     </section>
 </div>
 @endsection

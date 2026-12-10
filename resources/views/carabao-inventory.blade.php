@@ -237,7 +237,7 @@
                     <tr x-show="loadingRecords || recordsError">
                         <td colspan="26" class="px-4 py-12 text-center">
                             <p class="dash-muted" x-text="loadingRecords ? 'Loading carabao records…' : recordsError"></p>
-                            <button type="button" class="dash-button mt-2" x-show="recordsError && !loadingRecords" @click="init()">Retry</button>
+                            <button type="button" class="dash-button mt-2" x-show="recordsError && !loadingRecords" @click="loadInventory()">Retry</button>
                         </td>
                     </tr>
                     <tr x-show="!loadingRecords && !recordsError && filteredRecords.length === 0">
@@ -568,6 +568,12 @@ function carabaoInventoryPage() {
         return PROVINCE_ALIASES[text.toLowerCase().replace(/[^a-z]/g,'')] || text;
     };
 
+    const defaultPageSize = @js(\App\Support\TablePagination::DEFAULT_SIZE);
+    const pageSizes = @js(\App\Support\TablePagination::SIZES);
+    const params = new URLSearchParams(window.location.search);
+    const requestedPage = Number(params.get('page'));
+    const requestedSize = Number(params.get('per_page'));
+
     return {
         fields,
         records: [],
@@ -594,8 +600,8 @@ function carabaoInventoryPage() {
         birthYearFilter: 'all',
         sortKey: '',
         sortDirection: 'asc',
-        page: 1,
-        perPage: 15,
+        page: Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
+        perPage: pageSizes.includes(requestedSize) ? requestedSize : defaultPageSize,
         showForm: false,
         showBulk: false,
         showView: false,
@@ -607,7 +613,22 @@ function carabaoInventoryPage() {
         nextKey: 1,
         toast: {show:false,message:'',type:'success'},
 
-        async init() {
+        init() {
+            this.$watch('page', () => this.syncPaginationUrl());
+            this.$watch('perPage', () => this.syncPaginationUrl());
+            return this.loadInventory();
+        },
+
+        syncPaginationUrl() {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('page');
+            url.searchParams.delete('per_page');
+            if (this.perPage !== defaultPageSize) url.searchParams.set('per_page', this.perPage);
+            if (this.page > 1) url.searchParams.set('page', this.page);
+            if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+        },
+
+        async loadInventory() {
             await Promise.all([this.loadRecords(true), this.loadTransferLookups()]);
             if (!this.apiConnected) return;
             try {
@@ -987,7 +1008,7 @@ function carabaoInventoryPage() {
         get paginatedRecords() {
             const rows = this.filteredRecords;
             const lastPage = Math.max(1, Math.ceil(rows.length / this.perPage));
-            if (this.page > lastPage) this.page = lastPage;
+            if (this.apiConnected && !this.loadingRecords && this.page > lastPage) this.page = lastPage;
             return rows.slice((this.page - 1) * this.perPage, this.page * this.perPage);
         },
 
@@ -1062,7 +1083,8 @@ function carabaoInventoryPage() {
                     province:normalizeProvince(r.province)}));
                 if (this.classificationSignalsLoaded) this.applyInferredClassifications();
                 this.apiConnected=true;
-                this.page=1;
+                this.page = announce ? Math.min(this.page, this.totalPages) : 1;
+                this.syncPaginationUrl();
                 if (announce) this.$dispatch('cbed-data-status');
             } catch (e) {
                 this.apiConnected=false;

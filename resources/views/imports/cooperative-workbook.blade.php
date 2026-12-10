@@ -110,7 +110,8 @@
                             <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{{ ucfirst($batch->status) }} · {{ $batch->files_completed }} completed · {{ $batch->files_failed }} failed</span>
                         </summary>
                         <div class="pf-table-scroll overflow-x-auto border-t border-slate-100" role="region" aria-label="Batch workbooks" tabindex="0">
-                            <table data-table-pagination data-mobile-table-disabled class="pf-table min-w-full text-left text-xs">
+                            <table @if ($batch->files->count() > \App\Support\TablePagination::DEFAULT_SIZE) data-table-pagination @endif
+                                data-mobile-table-disabled class="pf-table min-w-full text-left text-xs">
                                 <thead class="text-xs uppercase tracking-wide"><tr><th scope="col" class="pf-table-heading">Workbook</th><th scope="col" class="pf-table-heading">Cooperative</th><th scope="col" class="pf-table-heading">Status</th><th scope="col" class="pf-table-heading">Review</th><th scope="col" class="pf-table-heading">Action</th></tr></thead>
                                 <tbody class="divide-y divide-slate-100">
                                     @foreach ($batch->files as $batchFile)
@@ -282,7 +283,8 @@
                             </span>
                         </summary>
                         <div class="pf-table-scroll overflow-x-auto border-t border-slate-100" role="region" aria-label="Worksheet results" tabindex="0">
-                            <table data-table-pagination data-mobile-table-disabled class="pf-table min-w-full text-left text-sm">
+                            <table @if ($import->sheets->count() > \App\Support\TablePagination::DEFAULT_SIZE) data-table-pagination @endif
+                                data-mobile-table-disabled class="pf-table min-w-full text-left text-sm">
                                 <thead class="text-xs uppercase tracking-wide">
                                     <tr>
                                         <th scope="col" class="pf-table-heading">Worksheet</th>

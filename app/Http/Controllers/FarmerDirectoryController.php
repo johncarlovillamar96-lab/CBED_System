@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\TablePagination;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +42,7 @@ class FarmerDirectoryController extends Controller
             'dateFrom' => 'nullable|date_format:Y-m-d',
             'dateTo' => 'nullable|date_format:Y-m-d',
             'page' => 'nullable|integer|min:1',
-            'per_page' => 'nullable|in:10,25,50,100',
+            'per_page' => 'nullable|in:'.implode(',', TablePagination::SIZES),
             'direction' => 'nullable|in:asc,desc',
             'sort' => 'nullable|string',
             'export' => 'nullable|in:1',
@@ -125,7 +126,7 @@ class FarmerDirectoryController extends Controller
             return response()->json(['farmers' => $matching->get($columns)]);
         }
 
-        $perPage = (int) ($filters['per_page'] ?? 10);
+        $perPage = (int) ($filters['per_page'] ?? TablePagination::DEFAULT_SIZE);
         $total = (clone $matching)->reorder()->count();
         $pages = max(1, (int) ceil($total / $perPage));
         $page = min($pages, (int) ($filters['page'] ?? 1));
