@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -32,11 +31,8 @@ return new class extends Migration
             });
         }
 
-        $hasSheetForeignKey = DB::table('information_schema.TABLE_CONSTRAINTS')
-            ->where('CONSTRAINT_SCHEMA', DB::connection()->getDatabaseName())
-            ->where('TABLE_NAME', 'pending_cooperative_workbook_rows')
-            ->where('CONSTRAINT_NAME', 'pending_coop_rows_sheet_fk')
-            ->exists();
+        $hasSheetForeignKey = collect(Schema::getForeignKeys('pending_cooperative_workbook_rows'))
+            ->contains('name', 'pending_coop_rows_sheet_fk');
         if (! $hasSheetForeignKey) {
             Schema::table('pending_cooperative_workbook_rows', function (Blueprint $table) {
                 $table->foreign('workbook_import_sheet_id', 'pending_coop_rows_sheet_fk')

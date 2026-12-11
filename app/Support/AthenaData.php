@@ -274,6 +274,14 @@ TEXT;
     private function withReadTimeout(callable $read): array
     {
         $connection = DB::connection();
+        if ($connection->getDriverName() === 'pgsql') {
+            return $connection->transaction(function () use ($connection, $read) {
+                $connection->statement('SET TRANSACTION READ ONLY');
+                $connection->statement("SET LOCAL statement_timeout = '5s'");
+
+                return $read();
+            });
+        }
         if (! in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
             return $read();
         }
@@ -720,12 +728,13 @@ TEXT;
             'value' => 'value_php',
             default => $metric,
         };
-        $month = "SUBSTR(record.$date, 6, 2)";
-        $year = "SUBSTR(record.$date, 1, 4)";
+        $dateText = DB::getDriverName() === 'pgsql' ? "CAST(record.$date AS text)" : "record.$date";
+        $month = "SUBSTR($dateText, 6, 2)";
+        $year = "SUBSTR($dateText, 1, 4)";
         $quarter = "CASE WHEN $month <= '03' THEN 1 WHEN $month <= '06' THEN 2 WHEN $month <= '09' THEN 3 ELSE 4 END";
         $concat = DB::connection()->getDriverName() === 'sqlite' ? "$year || '-Q' || ($quarter)" : "CONCAT($year, '-Q', $quarter)";
         $bucket = match ($group) {
-            'month' => "SUBSTR(record.$date, 1, 7)",
+            'month' => "SUBSTR($dateText, 1, 7)",
             'quarter' => $concat,
             'year' => $year,
             'cooperative' => "COALESCE(cooperative.cooperative_name, 'Unassigned')",

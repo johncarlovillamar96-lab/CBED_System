@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -14,7 +13,9 @@ return new class extends Migration
                 $table->foreignId('farmer_id')->nullable()->after('carabao_id')->constrained('farmers')->nullOnDelete();
             }
         });
-        DB::statement('ALTER TABLE milk_records MODIFY carabao_id BIGINT UNSIGNED NULL');
+        Schema::table('milk_records', function (Blueprint $table) {
+            $table->unsignedBigInteger('carabao_id')->nullable()->change();
+        });
 
         Schema::table('mtd_records', function (Blueprint $table) {
             if (! Schema::hasColumn('mtd_records', 'registry_number')) {
@@ -33,7 +34,9 @@ return new class extends Migration
                 $table->decimal('mtd_value', 8, 2)->nullable();
             }
         });
-        DB::statement('ALTER TABLE mtd_records MODIFY carabao_id BIGINT UNSIGNED NULL');
+        Schema::table('mtd_records', function (Blueprint $table) {
+            $table->unsignedBigInteger('carabao_id')->nullable()->change();
+        });
 
         if (! Schema::hasTable('fhpr_records')) {
             Schema::create('fhpr_records', function (Blueprint $table) {
@@ -85,7 +88,11 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('fhpr_records');
-        DB::statement('ALTER TABLE milk_records MODIFY carabao_id BIGINT UNSIGNED NOT NULL');
-        DB::statement('ALTER TABLE mtd_records MODIFY carabao_id BIGINT UNSIGNED NOT NULL');
+        Schema::table('milk_records', function (Blueprint $table) {
+            $table->unsignedBigInteger('carabao_id')->change();
+        });
+        Schema::table('mtd_records', function (Blueprint $table) {
+            $table->unsignedBigInteger('carabao_id')->change();
+        });
     }
 };

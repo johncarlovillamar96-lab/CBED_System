@@ -93,10 +93,10 @@ class AgriculturalContactController extends Controller
         }
         $filtered->when($search !== '', function ($query) use ($search, $role) {
                 $pattern = '%'.$search.'%';
-                $query->where(fn ($matches) => $matches->where('name', 'like', $pattern)
-                    ->orWhere('municipality', 'like', $pattern)->orWhere('province', 'like', $pattern)->orWhere('phone', 'like', $pattern)
+                $query->where(fn ($matches) => $matches->whereLike('name', $pattern)
+                    ->orWhereLike('municipality', $pattern)->orWhereLike('province', $pattern)->orWhereLike('phone', $pattern)
                     ->when($role === 'private-farmers', fn ($private) => $private
-                        ->orWhere('herd_code', 'like', $pattern)->orWhere('barangay', 'like', $pattern)));
+                        ->orWhereLike('herd_code', $pattern)->orWhereLike('barangay', $pattern)));
             });
         $filtered->orderBy($sort, $direction)->orderBy('id');
         if ($request->routeIs('ui.private-farmers.print-table')) {
@@ -280,7 +280,7 @@ class AgriculturalContactController extends Controller
             $searchFields = isset($columns[$searchColumn]) ? [$searchColumn] : array_keys($columns);
             $query->where(function ($matches) use ($searchFields, $search) {
                 foreach ($searchFields as $field) {
-                    $matches->orWhere($field, 'like', '%'.$search.'%');
+                    $matches->orWhereLike($field, '%'.$search.'%');
                 }
             });
         }

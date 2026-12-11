@@ -175,6 +175,6 @@ check(rememberCookie($inactive) === null && requestAs($browser, '/_remember-me-t
 $technician = User::create(['name' => 'Technician', 'email' => 'tech@example.test', 'password' => $password, 'role' => User::TECHNICIAN]);
 $browser = [];
 $response = signIn($browser, $technician, $password, true);
-check(str_ends_with($response->headers->get('Location') ?? '', '/monitoring'), 'Technicians should still land on Monitoring.');
+check(str_ends_with($response->headers->get('Location') ?? '', '/dashboard'), 'Technicians should land on the dashboard.');
 
 echo "Remembered login, HTTPS cookies, logout, password changes, account deactivation, and CSRF passed.\n";

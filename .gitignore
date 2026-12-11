@@ -1,6 +1,7 @@
 /.env
 /.env.*
 !.env.example
+!.env.supabase-test.example
 /vendor/
 /node_modules/
 /public/build/
@@ -8,6 +9,7 @@
 /public/storage
 /storage/*.key
 /storage/app/private/backups/
+/storage/app/backups/
 /storage/app/private/cooperative-workbook-batches/
 /storage/app/private/imports/
 /storage/logs/*

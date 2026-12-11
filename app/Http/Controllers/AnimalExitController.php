@@ -32,13 +32,13 @@ class AnimalExitController extends Controller
         foreach (preg_split('/\s+/u', $filters['search'] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [] as $term) {
             $query->where(function (Builder $builder) use ($term) {
                 foreach (['cooperative_name', 'farmer_name', 'animal_identifier', 'nature_of_exit', ...self::DETAILS, 'place_of_disposal', 'remarks'] as $field) {
-                    $builder->orWhere($field, 'like', '%'.$term.'%');
+                    $builder->orWhereLike($field, '%'.$term.'%');
                 }
             });
         }
         \App\Support\ModuleAnalytics::period($query, $request, 'exit_date');
         $mortalityByYear = (clone $query)->whereRaw(self::MORTALITY)
-            ->selectRaw('YEAR(exit_date) as exit_year, COUNT(*) as deaths')
+            ->selectRaw('EXTRACT(YEAR FROM exit_date) as exit_year, COUNT(*) as deaths')
             ->groupBy('exit_year')->orderByDesc('exit_year')->get();
         $moduleCharts = [
             ['Monthly exits', \App\Support\ModuleAnalytics::monthly($query, 'exit_date', 'COUNT(*)'), 'line', 'Exits'],
@@ -46,10 +46,10 @@ class AnimalExitController extends Controller
                 ->groupBy('exit_type')->orderByDesc('records')->pluck('records', 'exit_type')->all(), 'bar', 'Exits'],
         ];
         $exitSummary = (clone $query)->selectRaw("COUNT(*) as records,
-            SUM(LOWER(TRIM(nature_of_exit)) LIKE 'transfer%') as transfers,
-            SUM(LOWER(TRIM(nature_of_exit)) IN ('culled', 'cull', 'culling')) as culled,
-            SUM(LOWER(TRIM(nature_of_exit)) IN ('sold', 'sale')) as sold,
-            SUM(".self::MORTALITY.") as deaths")->first();
+            SUM(CASE WHEN LOWER(TRIM(nature_of_exit)) LIKE 'transfer%' THEN 1 WHEN nature_of_exit IS NOT NULL THEN 0 END) as transfers,
+            SUM(CASE WHEN LOWER(TRIM(nature_of_exit)) IN ('culled', 'cull', 'culling') THEN 1 WHEN nature_of_exit IS NOT NULL THEN 0 END) as culled,
+            SUM(CASE WHEN LOWER(TRIM(nature_of_exit)) IN ('sold', 'sale') THEN 1 WHEN nature_of_exit IS NOT NULL THEN 0 END) as sold,
+            SUM(CASE WHEN ".self::MORTALITY." THEN 1 WHEN nature_of_exit IS NOT NULL THEN 0 END) as deaths")->first();
         $sortFields = array_diff($columns, ['actions', 'disposal_province', 'disposal_municipality', 'disposal_barangay']);
         \App\Support\ModuleAnalytics::sort($query, $request, array_combine($sortFields, $sortFields));
         $rows = $query->orderByDesc('exit_date')->orderByDesc('record_id')->orderByDesc('carabao_id')->paginate(TablePagination::size($request))->withQueryString();
@@ -60,7 +60,7 @@ class AnimalExitController extends Controller
         $exitAnimals = DB::table('carabaos as animal')->join('farmers as farmer', 'farmer.id', '=', 'animal.farmer_id')->orderBy('animal.animal_id')
             ->select('animal.id', 'animal.farmer_id', 'animal.animal_name', 'animal.entrustment', 'animal.ownership_status')
             ->selectRaw("COALESCE(animal.cooperative_id, farmer.cooperative_id) as cooperative_id,
-                COALESCE(NULLIF(animal.animal_id, ''), NULLIF(animal.registry_number, ''), NULLIF(animal.tag_number, ''), CAST(animal.id AS CHAR)) as animal_number")->get();
+                COALESCE(NULLIF(animal.animal_id, ''), NULLIF(animal.registry_number, ''), NULLIF(animal.tag_number, ''), CONCAT('', animal.id)) as animal_number")->get();
 
         return view('modules.index', compact('columns', 'rows', 'filters', 'exitTypes', 'exitSummary', 'mortalityByYear', 'exitCooperatives', 'exitFarmers', 'exitAnimals', 'moduleCharts') + ['module' => 'exits', 'moduleTitle' => 'Animal Exits']);
     }

@@ -3,11 +3,15 @@
 use App\Http\Controllers\CooperativeImportController;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
 Artisan::command('cbed:create-admin {email} {--name=CBED Administrator} {--reset-password}', function () {
     $email = trim($this->argument('email'));
+    if (DB::getDriverName() === 'pgsql') {
+        $email = mb_strtolower($email);
+    }
     $name = trim($this->option('name'));
     $user = User::where('email', $email)->first();
 
