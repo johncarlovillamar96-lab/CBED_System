@@ -27,6 +27,9 @@ return new class extends Migration
             $table->json('current')->nullable();
             $table->json('private_changes')->nullable();
         });
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
         foreach (ActivityFields::TABLES as $table => [, $fieldList]) {
             foreach (['INSERT', 'UPDATE', 'DELETE'] as $action) {
                 $this->createTrigger($table, explode(' ', $fieldList), $action);
@@ -57,7 +60,10 @@ return new class extends Migration
             VALUES ($key, '$table', $id, $previous, $current, $privateChanges);
         END IF;";
         if ($postgres) {
-            DB::unprepared("CREATE FUNCTION $name() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN $body RETURN NULL; END; \$\$");
+            $connection = DB::connection();
+            $schema = $connection->getQueryGrammar()->wrap($connection->scalar('SELECT current_schema()'));
+            DB::unprepared("CREATE FUNCTION $name() RETURNS trigger LANGUAGE plpgsql
+                SET search_path = pg_catalog, $schema, pg_temp AS \$\$ BEGIN $body RETURN NULL; END; \$\$");
             DB::unprepared("CREATE TRIGGER $name AFTER $action ON $table FOR EACH ROW EXECUTE FUNCTION $name()");
         } else {
             DB::unprepared("CREATE TRIGGER $name AFTER $action ON $table FOR EACH ROW BEGIN $body END");
@@ -102,7 +108,7 @@ return new class extends Migration
                 if (DB::getDriverName() === 'pgsql') {
                     DB::unprepared("DROP TRIGGER IF EXISTS $name ON $table");
                     DB::unprepared("DROP FUNCTION IF EXISTS $name()");
-                } else {
+                } elseif (DB::getDriverName() !== 'sqlite') {
                     DB::unprepared("DROP TRIGGER IF EXISTS $name");
                 }
             }

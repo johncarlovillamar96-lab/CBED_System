@@ -33,43 +33,16 @@ config([
     'database.connections.sqlite.database' => ':memory:',
 ]);
 
-foreach ([
-    '0001_01_01_000000_create_users_table',
-    '2026_10_30_000001_create_cbed_tables',
-    '2026_11_03_000002_add_semen_bull_tracking_to_mating_records',
-    '2026_11_03_000002_extend_cbed_tracking',
-    '2026_11_03_000003_create_mtd_records_table',
-    '2026_11_03_000003_add_parent_ids_to_carabaos',
-    '2026_11_04_000002_scope_archive_records_to_cooperative',
-    '2026_11_04_000006_add_bd_all_details_to_carabaos',
-    '2026_11_13_000001_create_bcs_history_and_archive_source_data',
-    '2026_11_15_000001_create_monitoring_reports_table',
-    '2026_11_16_000001_add_animal_monitoring_details',
-    '2026_11_17_000001_link_monitoring_reports_to_bcs_records',
-    '2026_11_19_000001_add_inventory_disposal_details',
-    '2026_11_22_000001_add_name_parts_to_users',
-    '2026_11_22_000002_create_activity_logs_table',
-    '2026_11_27_000001_add_sex_to_users',
-    '2026_11_27_000002_add_is_active_to_users',
-] as $migration) {
-    (require dirname(__DIR__)."/database/migrations/{$migration}.php")->up();
+foreach (glob(dirname(__DIR__).'/database/migrations/*.php') as $migration) {
+    (require $migration)->up();
 }
 DB::connection()->getPdo()->sqliteCreateFunction('regexp', fn ($pattern, $value) => preg_match('/'.$pattern.'/', $value), 2);
-DB::connection()->getPdo()->sqliteCreateFunction('year', fn ($date) => (int) substr($date, 0, 4), 1);
-DB::connection()->getPdo()->sqliteCreateFunction('month', fn ($date) => (int) substr($date, 5, 2), 1);
-// The archive migration contains MySQL ALTER TABLE statements.
-Schema::table('milk_records', function (Blueprint $table) {
-    $table->foreignId('farmer_id')->nullable()->constrained();
-});
-Schema::create('fhpr_records', function (Blueprint $table) {
-    $table->foreignId('carabao_id')->constrained();
-    $table->integer('days_in_milk')->nullable();
-});
-Schema::table('mtd_records', fn (Blueprint $table) => $table->date('dryoff_date')->nullable());
-foreach (['mating_records', 'health_records'] as $table) {
-    Schema::table($table, fn (Blueprint $schema) => $schema->string('registry_number')->nullable());
+DB::connection()->getPdo()->sqliteCreateFunction('concat_ws', fn ($separator, ...$values) => implode($separator, array_filter($values, fn ($value) => $value !== null)));
+DB::connection()->getPdo()->sqliteCreateFunction('concat', fn (...$values) => implode('', $values));
+// MariaDB and PostgreSQL activity triggers are exercised in the database smoke test.
+foreach (app('router')->getRoutes()->getRoutes() as $route) {
+    $route->withoutMiddleware(\App\Http\Middleware\RecordActivity::class);
 }
-
 $cookies = [];
 $forwarded = in_array('--forwarded-https', $argv, true);
 $origin = $forwarded ? 'https://cbed-test.example' : 'http://localhost';
@@ -257,10 +230,9 @@ if (str_contains($nonAdminPage, 'aria-label="System activity"')) {
 visit('POST', '/logout', 302);
 visit('POST', '/login', 302, ['email' => $admin->email, 'password' => $password]);
 $auditPage = visit('GET', '/activity-logs?role=non-admin&action=Download', 200)->getContent();
-if (! str_contains($auditPage, 'ui.monitoring.reports.export') || ! str_contains($auditPage, 'Test Non-admin')) {
-    throw new RuntimeException('The system activity log should show non-admin report downloads.');
+if (str_contains($auditPage, 'ui.monitoring.reports.export')) {
+    throw new RuntimeException('Read-only downloads should not appear in the transaction log.');
 }
-
 visit('GET', '/calves', 200);
 visit('GET', '/admin/semen-bulls', 200);
 foreach (['/health-nutrition' => '/health', '/milk-production' => '/milk', '/mil-test' => '/mtd'] as $legacy => $current) {
@@ -287,16 +259,17 @@ $secondAnimal = DB::table('carabaos')->insertGetId([
     'animal_id' => 'TEST-02', 'farmer_id' => $farmer, 'sex' => 'F',
     'birth_date' => '2025-01-01', 'classification' => 'Heifer',
 ]);
-DB::table('carabaos')->insert(['animal_id' => 'TEST-03', 'farmer_id' => $farmer, 'sex' => 'Male']);
+$maleAnimal = DB::table('carabaos')->insertGetId(['animal_id' => 'TEST-03', 'farmer_id' => $farmer, 'sex' => 'Male']);
 $emptyCooperative = DB::table('cooperatives')->insertGetId(['cooperative_code' => 'EMPTY', 'cooperative_name' => 'Empty Cooperative']);
 $rosterUrl = "/monitoring/cooperatives/$cooperative/animals";
 if (! str_contains(visit('GET', '/monitoring', 200)->getContent(), 'data-animals-url="'.$rosterUrl.'"')) {
     throw new RuntimeException('The cooperative option should contain its same-origin roster URL.');
 }
 $roster = visit('GET', $rosterUrl, 200)->getData(true);
-if (array_column($roster, 'carabao_id') !== [$animal, $secondAnimal]
-    || (int) $roster[1]['farmer_id'] !== $farmer || ! $roster[1]['classification']) {
-    throw new RuntimeException('The roster should include the farmer’s live females and their classifications.');
+$rosterById = array_column($roster, null, 'carabao_id');
+if (array_column($roster, 'carabao_id') !== [$animal, $secondAnimal, $maleAnimal]
+    || (int) $rosterById[$secondAnimal]['farmer_id'] !== $farmer || ! $rosterById[$secondAnimal]['classification']) {
+    throw new RuntimeException('The monitoring roster should include live female and male animals and their classifications.');
 }
 if (visit('GET', "/monitoring/cooperatives/$emptyCooperative/animals", 200)->getContent() !== '[]') {
     throw new RuntimeException('A cooperative with no eligible animals should return an empty JSON array.');
@@ -325,17 +298,54 @@ if (DB::table('monitoring_reports')->count() !== $reportCount + 1
     || ! DB::table('calves')->where('dam_id', $secondAnimal)->where('birth_outcome', 'Live Birth')->exists()) {
     throw new RuntimeException('A monitoring report should save distinct animals and sync the selected services.');
 }
-foreach ([
-    [User::ADMIN, 'Sign in', 'login.post', 302],
-    [User::ADMIN, 'Create', 'signup.store', 302],
-    [User::TECHNICIAN, 'Update', 'ui.monitoring.reports.update', 302],
-    [User::TECHNICIAN, 'View', 'ui.farmers', 403],
-    [User::NON_ADMIN, 'Download', 'ui.monitoring.reports.export', 200],
-    [User::NON_ADMIN, 'Sign out', 'logout', 302],
-] as [$role, $action, $route, $status]) {
-    if (! DB::table('activity_logs')->where(['actor_role' => $role, 'action' => $action, 'route' => $route, 'status' => $status])->exists()) {
-        throw new RuntimeException("Missing activity entry for $role $action $route.");
-    }
+$observationDate = '2026-11-26';
+visit('POST', '/monitoring/reports', 302, [
+    'cooperative_id' => $cooperative,
+    'monitoring_date' => $observationDate,
+    'rows' => [[
+        'carabao_id' => $animal,
+        'availability_status' => 'available',
+        'monitoring_specification' => 'breeding',
+        'monitoring_data' => [
+            'pd_only' => true,
+            'pd_date' => $observationDate,
+            'pregnancy_status' => 'Under Observation',
+            'pd_technician' => 'Fixture Technician',
+        ],
+    ]],
+]);
+if (! DB::table('monitoring_report_details as detail')
+    ->join('monitoring_reports as report', 'report.id', '=', 'detail.monitoring_report_id')
+    ->where('report.report_date', $observationDate)
+    ->where('detail.monitoring_data->pregnancy_status', 'Under Observation')->exists()) {
+    throw new RuntimeException('The monitoring report should save Under Observation as its PD result.');
+}
+$history = collect(visit('GET', "$rosterUrl/$animal/mating-records", 200)->getData(true));
+if (! $history->contains('mating_date', '2026-11-23')
+    || ! $history->contains('pregnancy_result', 'Under Observation')) {
+    throw new RuntimeException('The monitoring mating modal should have access to saved mating and PD history.');
+}
+$savedMating = $history->firstWhere('mating_date', '2026-11-23');
+$matingCount = DB::table('mating_records')->count();
+visit('POST', '/monitoring/reports', 302, [
+    'cooperative_id' => $cooperative,
+    'monitoring_date' => '2026-11-27',
+    'rows' => [[
+        'carabao_id' => $animal,
+        'availability_status' => 'available',
+        'monitoring_specification' => 'breeding',
+        'monitoring_data' => [
+            'mating_form' => true,
+            'existing_mating_id' => $savedMating['id'],
+            'breeding_date' => $savedMating['mating_date'],
+            'method' => 'NM',
+            'remarks' => 'Updated from the saved mating.',
+        ],
+    ]],
+]);
+if (DB::table('mating_records')->count() !== $matingCount
+    || DB::table('mating_records')->where('id', $savedMating['id'])->value('remarks') !== 'Updated from the saved mating.') {
+    throw new RuntimeException('Saving the loaded mating should update it without inserting a duplicate.');
 }
 
 visit('POST', '/admin/calf-drop-api', 201, [

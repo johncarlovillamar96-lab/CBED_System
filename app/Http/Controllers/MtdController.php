@@ -38,9 +38,9 @@ class MtdController extends Controller
         if (isset($filters['date'])) $query->where('mtd.test_date', $filters['date']);
         foreach (preg_split('/\s+/u', $filters['search'] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [] as $term) {
             $pattern = '%'.$term.'%';
-            $query->where(fn ($builder) => $builder->where('cooperative.cooperative_name', 'like', $pattern)
-                ->orWhereRaw("$owner LIKE ?", [$pattern])->orWhereRaw("$animalId LIKE ?", [$pattern])
-                ->orWhere('animal.tag_number', 'like', $pattern)->orWhere('mtd.remarks', 'like', $pattern));
+            $query->where(fn ($builder) => $builder->whereLike('cooperative.cooperative_name', $pattern)
+                ->orWhereLike(DB::raw("$owner"), $pattern)->orWhereLike(DB::raw("$animalId"), $pattern)
+                ->orWhereLike('animal.tag_number', $pattern)->orWhereLike('mtd.remarks', $pattern));
         }
         \App\Support\ModuleAnalytics::period($query, $request, 'mtd.test_date');
         $moduleCharts = [

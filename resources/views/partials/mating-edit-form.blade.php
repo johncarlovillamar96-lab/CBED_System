@@ -10,6 +10,33 @@
             @endif
             <fieldset class="rounded-xl border border-slate-200 p-4">
                 <legend class="px-2 text-sm font-bold text-slate-800">Animal &amp; Mating</legend>
+                @if($monitoringMating ?? false)
+                    <section aria-label="Saved mating and pregnancy diagnosis records" class="mb-4 rounded-lg border p-3">
+                        <h3 class="text-sm font-bold text-slate-800">Saved mating and pregnancy diagnosis records</h3>
+                        <p x-show="!r.existing_mating_id && monitoringMatingHistory.some(record => !record.pd_only)" role="status" class="mt-1 text-sm font-semibold text-amber-800">This animal already has a mating record.</p>
+                        <div x-show="r.existing_mating_id && !r.pd_only" class="mt-1 flex flex-wrap items-center gap-2">
+                            <p role="status" class="text-sm font-semibold text-amber-800">Saved mating loaded. Saving the report will update this mating.</p>
+                            <button x-show="!monitoringMatingContext?.hasService" type="button" @click="startNewMonitoringMating(r)" class="dash-button">Enter new mating</button>
+                        </div>
+                        <p x-show="monitoringMatingHistoryStatus" x-text="monitoringMatingHistoryStatus" role="status" class="mt-1 text-sm text-slate-600"></p>
+                        <div x-show="monitoringMatingHistory.length" class="mt-2 max-h-44 overflow-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead><tr><th scope="col">Mating date</th><th scope="col">Type</th><th scope="col">Bull ID</th><th scope="col">PD date</th><th scope="col">PD result</th></tr></thead>
+                                <tbody>
+                                    <template x-for="(record, index) in monitoringMatingHistory" :key="index">
+                                        <tr class="border-t">
+                                            <td class="py-1" x-text="record.mating_date || '—'"></td>
+                                            <td x-text="record.mating_type || '—'"></td>
+                                            <td x-text="record.bull_id || '—'"></td>
+                                            <td x-text="record.pregnancy_check_date || '—'"></td>
+                                            <td x-text="record.pregnancy_result || '—'"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                @endif
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label class="text-sm font-medium text-slate-700">Farmer
                         <input readonly :value="r.farmer || farmers.find(f=>String(f.id)===String(r.farmer_id))?.name || ''" class="form-input mt-1 bg-slate-50">
@@ -56,7 +83,7 @@
                 <legend class="px-2 text-sm font-bold text-slate-800">Pregnancy Diagnosis</legend>
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label class="text-sm font-medium text-slate-700">PD Date<input type="date" x-model="r.pd_date" @change="pdDateChanged(r)" class="form-input mt-1"></label>
-                    <label class="text-sm font-medium text-slate-700">PD Result<select x-model="r.pd_result" @change="pdChanged(r)" class="form-input mt-1"><option>Pending</option><option>Negative</option><option>Positive</option>@if($monitoringMating ?? false)<option>Inconclusive</option>@endif</select></label>
+                    <label class="text-sm font-medium text-slate-700">PD Result<select x-model="r.pd_result" @change="pdChanged(r)" class="form-input mt-1"><option>Pending</option><option>Negative</option><option>Positive</option>@if($monitoringMating ?? false)<template x-if="r.pd_result === 'Inconclusive'"><option disabled>Inconclusive</option></template><option>Under Observation</option>@endif</select></label>
                     <label x-show="r.pd_result==='Positive'" class="text-sm font-medium text-slate-700">Months of Pregnancy *<input type="number" min="1" max="11" step="1" x-model="r.pregnancy_months" class="form-input mt-1"></label>
                     <label x-show="r.pd_result!=='Pending'" class="text-sm font-medium text-slate-700">PD Technician *<input x-model.trim="r.pd_technician" class="form-input mt-1" placeholder="Confirming technician"></label>
                 </div>

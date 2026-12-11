@@ -14,7 +14,10 @@ use Illuminate\Support\Facades\Schema;
 Carbon::setTestNow('2026-11-17T12:00:00+08:00');
 config(['database.connections.alert_test' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''], 'database.default' => 'alert_test']);
 Schema::create('cooperatives', function (Blueprint $t) { $t->id(); $t->string('cooperative_name'); });
-Schema::create('farmers', function (Blueprint $t) { $t->id(); $t->integer('cooperative_id'); });
+Schema::create('farmers', function (Blueprint $t) {
+    $t->id(); $t->integer('cooperative_id');
+    foreach (['first_name', 'middle_name', 'last_name'] as $field) $t->string($field)->nullable();
+});
 Schema::create('carabaos', function (Blueprint $t) {
     $t->id(); $t->integer('cooperative_id')->nullable(); $t->integer('farmer_id')->nullable();
     foreach (['animal_id', 'status', 'nature_of_exit', 'dam_id'] as $field) $t->string($field)->nullable();

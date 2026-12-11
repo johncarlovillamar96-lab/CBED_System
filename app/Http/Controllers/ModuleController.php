@@ -24,7 +24,12 @@ class ModuleController extends Controller {
      'private-farmers' => ['private-farmers'],
      'milk-contacts' => ['milk-collectors', 'milk-producers'],
  ];
- private const MILK_SOURCE_SQL = "COALESCE(CASE WHEN JSON_VALID(record.source_data) THEN JSON_UNQUOTE(JSON_EXTRACT(record.source_data, '$.milk_source')) END, 'cooperative')";
+ private function milkSourceSql(): string
+ {
+     return DB::getDriverName() === 'pgsql'
+         ? "COALESCE(record.source_data->>'milk_source', 'cooperative')"
+         : "COALESCE(CASE WHEN JSON_VALID(record.source_data) THEN JSON_UNQUOTE(JSON_EXTRACT(record.source_data, '$.milk_source')) END, 'cooperative')";
+ }
  private array $map=['farmers'=>'farmers','cooperatives'=>'cooperatives','carabaos'=>'carabaos','mating'=>'mating_records','fhpr'=>'fhpr_records','calves'=>'calves','milk'=>'milk_records','mtd'=>'mtd_records','health'=>'health_records','bcs'=>'bcs_records','nature-of-exit'=>'nature_of_exits','exits'=>'nature_of_exits','semen-bulls'=>'semen_bulls','semen-usage'=>'semen_usage','meat'=>'cooperative_product_records','manure'=>'cooperative_product_records'];
  private function table($m){abort_unless(isset($this->map[$m]),404);return $this->map[$m];}
  public function monitoring(Request $request, bool $countOnly = false){
@@ -315,7 +320,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              'record.source_data'
          )
          ->selectRaw("COALESCE(NULLIF(record.farmer_name, ''), NULLIF(TRIM(CONCAT_WS(' ', NULLIF(TRIM(farmer.first_name), ''), NULLIF(TRIM(farmer.middle_name), ''), NULLIF(TRIM(farmer.last_name), ''))), '')) as farmer_name")
-         ->selectRaw(self::MILK_SOURCE_SQL.' as milk_source')
+         ->selectRaw($this->milkSourceSql().' as milk_source')
          ->addSelect(DB::raw("COALESCE(NULLIF(cooperative.cooperative_name, ''), '') as cooperative_name_display"));
  }
 
@@ -365,14 +370,14 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          if ($search !== '') {
              $pattern = '%'.$search.'%';
              $query->where(function ($builder) use ($pattern, $farmerName, $registryId) {
-                 $builder->where('health_records.monitoring_date', 'like', $pattern)
-                     ->orWhere('health_records.remarks', 'like', $pattern)
-                     ->orWhere('inventory_animal.tag_number', 'like', $pattern)
-                     ->orWhere('inventory_animal.breed', 'like', $pattern)
-                     ->orWhere('animal_cooperative.cooperative_name', 'like', $pattern)
-                     ->orWhereRaw("$farmerName LIKE ?", [$pattern])
-                     ->orWhereRaw("$registryId LIKE ?", [$pattern])
-                     ->orWhere('health_records.source_data', 'like', $pattern);
+                 $builder->whereLike('health_records.monitoring_date', $pattern)
+                     ->orWhereLike('health_records.remarks', $pattern)
+                     ->orWhereLike('inventory_animal.tag_number', $pattern)
+                     ->orWhereLike('inventory_animal.breed', $pattern)
+                     ->orWhereLike('animal_cooperative.cooperative_name', $pattern)
+                     ->orWhereLike(DB::raw("$farmerName"), $pattern)
+                     ->orWhereLike(DB::raw("$registryId"), $pattern)
+                     ->orWhereLike('health_records.source_data', $pattern);
              });
          }
          \App\Support\ModuleAnalytics::period($query, $request, 'health_records.monitoring_date');
@@ -432,11 +437,11 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          foreach (preg_split('/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $term) {
              $pattern = '%'.$term.'%';
              $query->where(function ($builder) use ($cooperativeName, $pattern) {
-                 $builder->whereRaw("$cooperativeName LIKE ?", [$pattern])
-                     ->orWhereRaw("CONCAT_WS(' ', farmer.first_name, farmer.middle_name, farmer.last_name) LIKE ?", [$pattern])
-                     ->orWhere('bcs.record_date', 'like', $pattern)->orWhere('bcs.body_condition_score', 'like', $pattern)
-                     ->orWhere('bcs.registry_number', 'like', $pattern)->orWhere('animal.registry_number', 'like', $pattern)
-                     ->orWhere('animal.animal_id', 'like', $pattern)->orWhere('animal.tag_number', 'like', $pattern);
+                 $builder->whereLike(DB::raw("$cooperativeName"), $pattern)
+                     ->orWhereLike(DB::raw("CONCAT_WS(' ', farmer.first_name, farmer.middle_name, farmer.last_name)"), $pattern)
+                     ->orWhereLike('bcs.record_date', $pattern)->orWhereLike('bcs.body_condition_score', $pattern)
+                     ->orWhereLike('bcs.registry_number', $pattern)->orWhereLike('animal.registry_number', $pattern)
+                     ->orWhereLike('animal.animal_id', $pattern)->orWhereLike('animal.tag_number', $pattern);
              });
          }
          \App\Support\ModuleAnalytics::period($query, $request, 'bcs.record_date');
@@ -482,7 +487,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
                  };
                  return $contact;
              });
-         $milkYears=DB::table('milk_records')->whereNotNull('record_date')->selectRaw('YEAR(record_date) as collected_year')->distinct()->orderByDesc('collected_year')->pluck('collected_year');
+         $milkYears=DB::table('milk_records')->whereNotNull('record_date')->selectRaw('EXTRACT(YEAR FROM record_date) as collected_year')->distinct()->orderByDesc('collected_year')->pluck('collected_year');
          $milkFilters=[
              'search'=>$search,
              'farmer'=>(string)($filters['farmer']??''),
@@ -503,19 +508,19 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          $baseQuery=$this->milkRecordsQuery();
          if($search!=='')$baseQuery->where(function($builder)use($search){
              $like='%'.$search.'%';
-             $builder->where('cooperative.cooperative_name','like',$like)
-                 ->orWhere('record.farmer_name','like',$like)
-                 ->orWhereRaw("CONCAT_WS(' ', farmer.first_name, farmer.middle_name, farmer.last_name) LIKE ?",[$like])
-                 ->orWhere('record.source_data','like',$like);
+             $builder->whereLike('cooperative.cooperative_name', $like)
+                 ->orWhereLike('record.farmer_name', $like)
+                 ->orWhereLike(DB::raw("CONCAT_WS(' ', farmer.first_name, farmer.middle_name, farmer.last_name)"),$like)
+                 ->orWhereLike('record.source_data', $like);
          });
          if($milkFilters['farmer']!=='')$baseQuery->where(function($builder)use($milkFilters){
              $like='%'.$milkFilters['farmer'].'%';
-             $builder->where('record.farmer_name','like',$like)
-                 ->orWhereRaw("CONCAT_WS(' ', farmer.first_name, farmer.middle_name, farmer.last_name) LIKE ?",[$like]);
+             $builder->whereLike('record.farmer_name', $like)
+                 ->orWhereLike(DB::raw("CONCAT_WS(' ', farmer.first_name, farmer.middle_name, farmer.last_name)"),$like);
          });
          if($milkFilters['cooperative_id']!=='')$baseQuery->where('cooperative.id',(int)$milkFilters['cooperative_id']);
          if($milkFilters['period']!=='')$baseQuery->where('record.collection_period',$milkFilters['period']);
-         if($milkFilters['milk_source']!=='')$baseQuery->whereRaw(self::MILK_SOURCE_SQL.' = ?', [$milkFilters['milk_source']]);
+         if($milkFilters['milk_source']!=='')$baseQuery->whereRaw($this->milkSourceSql().' = ?', [$milkFilters['milk_source']]);
          $today = now('Asia/Manila');
          $yearStart = $today->copy()->startOfYear();
          $averageYtdPrice = (clone $baseQuery)->whereBetween('record.record_date', [$yearStart->toDateString(), $today->toDateString()])
@@ -525,8 +530,8 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          $milkTotals = 'COALESCE(SUM(record.total_liters), 0) as total_production,
              COALESCE(SUM(record.milk_traded), 0) as total_traded, '.MilkProductionRecords::TOTAL_VALUE.' as total_value';
          $milkYearlySummaries=(clone $baseQuery)->reorder()->whereNotNull('record.record_date')->select([])->selectRaw(
-             'YEAR(record.record_date) as collected_year, '.$milkTotals
-         )->groupByRaw('YEAR(record.record_date)')->orderByDesc('collected_year')->get();
+             'EXTRACT(YEAR FROM record.record_date) as collected_year, '.$milkTotals
+         )->groupByRaw('EXTRACT(YEAR FROM record.record_date)')->orderByDesc('collected_year')->get();
          $latestFilteredYear=$milkYearlySummaries->first()?->collected_year??$milkYears->first()??now()->year;
          $selectedYear=(int)($filters['year']??$latestFilteredYear);
          $milkFilters['year']=(string)$selectedYear;
@@ -537,8 +542,8 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              'Q4'=>['number'=>4,'months'=>'October - December'],
          ];
          $quarterRows=(clone $baseQuery)->reorder()->whereYear('record.record_date',$selectedYear)->select([])->selectRaw(
-             'QUARTER(record.record_date) as quarter_number, '.$milkTotals.', COUNT(*) as record_count'
-         )->groupByRaw('QUARTER(record.record_date)')->get()->keyBy('quarter_number');
+             'EXTRACT(QUARTER FROM record.record_date) as quarter_number, '.$milkTotals.', COUNT(*) as record_count'
+         )->groupByRaw('EXTRACT(QUARTER FROM record.record_date)')->get()->keyBy('quarter_number');
          $milkQuarterSummaries=[];
          foreach($quarterDefinitions as $name=>$definition){
              $row=$quarterRows->get($definition['number']);
@@ -554,9 +559,9 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          }
          $query=(clone $baseQuery)
              ->whereYear('record.record_date',$selectedYear)
-             ->selectRaw('YEAR(record.record_date) as year_collected')
+             ->selectRaw('EXTRACT(YEAR FROM record.record_date) as year_collected')
              ->selectRaw('CASE WHEN record.total_liters IS NULL OR record.price_per_kg IS NULL THEN NULL ELSE record.total_liters * record.price_per_kg END as value_total');
-         if($milkFilters['quarter']!=='')$query->whereRaw('QUARTER(record.record_date) = ?',[(int)substr($milkFilters['quarter'],1)]);
+         if($milkFilters['quarter']!=='')$query->whereRaw('EXTRACT(QUARTER FROM record.record_date) = ?',[(int)substr($milkFilters['quarter'],1)]);
          $summary=(clone $query)->reorder()->select([])->selectRaw($milkTotals)->first();
          $milkSummary=[
              'total_production'=>(float)$summary->total_production,
@@ -654,7 +659,7 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          $page=min(LengthAwarePaginator::resolveCurrentPage(),max(1,(int)ceil($total/$perPage)));
          $rows=(new LengthAwarePaginator($records->slice(($page-1)*$perPage,$perPage)->values(),$total,$perPage,$page,['path'=>$request->url(),'query'=>$request->query()]))->fragment('fhpr-records');
      }else{
-         $query=DB::table($table);if(in_array($module,['meat','manure'],true))$query->where('product_type',$module);if($search!=='')$query->where(function($builder)use($columns,$search){foreach($columns as $column)$builder->orWhere($column,'like','%'.$search.'%');});$rows=$query->orderByDesc('id')->paginate(TablePagination::size($request))->withQueryString();
+         $query=DB::table($table);if(in_array($module,['meat','manure'],true))$query->where('product_type',$module);if($search!=='')$query->where(function($builder)use($columns,$search){foreach($columns as $column)$builder->orWhereLike($column, '%'.$search.'%');});$rows=$query->orderByDesc('id')->paginate(TablePagination::size($request))->withQueryString();
      }
      $moduleTitle=match($module){
          'bcs' => 'Body Condition Score Records',
@@ -682,18 +687,18 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          ->where('record.product_type', $module);
      if ($search !== '') {
          $pattern = '%'.$search.'%';
-         $query->where(fn ($builder) => $builder->where('cooperative.cooperative_name', 'like', $pattern)
-             ->orWhere('cooperative.cooperative_code', 'like', $pattern)->orWhere('record.source_data', 'like', $pattern));
+         $query->where(fn ($builder) => $builder->whereLike('cooperative.cooperative_name', $pattern)
+             ->orWhereLike('cooperative.cooperative_code', $pattern)->orWhereLike('record.source_data', $pattern));
      }
      if (isset($productFilters['cooperative_id'])) $query->where('record.cooperative_id', $productFilters['cooperative_id']);
      \App\Support\ModuleAnalytics::period($query, $request, $date, false);
      $totals = 'COALESCE(SUM(record.volume_kg), 0) as total_production, COALESCE(SUM(record.other_source_volume_kg), 0) as total_other_sources, COALESCE(SUM(record.value_php), 0) as total_value';
-     $productYearly = (clone $query)->whereRaw("$date IS NOT NULL")->selectRaw("YEAR($date) as collected_year, $totals")
-         ->groupByRaw("YEAR($date)")->orderByDesc('collected_year')->get();
+     $productYearly = (clone $query)->whereRaw("$date IS NOT NULL")->selectRaw("EXTRACT(YEAR FROM $date) as collected_year, $totals")
+         ->groupByRaw("EXTRACT(YEAR FROM $date)")->orderByDesc('collected_year')->get();
      $selectedYear = (int) ($productFilters['year'] ?? (isset($productFilters['date'])
          ? substr($productFilters['date'], 0, 4) : ($productYearly->first()?->collected_year ?? now()->year)));
-     $quarterRows = (clone $query)->whereRaw("YEAR($date) = ?", [$selectedYear])->selectRaw("QUARTER($date) as quarter, $totals, COUNT(*) as record_count")
-         ->groupByRaw("QUARTER($date)")->get()->keyBy('quarter');
+     $quarterRows = (clone $query)->whereRaw("EXTRACT(YEAR FROM $date) = ?", [$selectedYear])->selectRaw("EXTRACT(QUARTER FROM $date) as quarter, $totals, COUNT(*) as record_count")
+         ->groupByRaw("EXTRACT(QUARTER FROM $date)")->get()->keyBy('quarter');
      $productQuarterly = array_map(function ($quarter) use ($quarterRows, $productFilters) {
          $row = $quarterRows->get($quarter);
 
@@ -705,11 +710,11 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
              'selected' => (int) ($productFilters['quarter'] ?? 0) === $quarter,
          ];
      }, range(1, 4));
-     if (isset($productFilters['year'])) $query->whereRaw("YEAR($date) = ?", [$productFilters['year']]);
-     if (isset($productFilters['quarter'])) $query->whereRaw("QUARTER($date) = ?", [$productFilters['quarter']]);
+     if (isset($productFilters['year'])) $query->whereRaw("EXTRACT(YEAR FROM $date) = ?", [$productFilters['year']]);
+     if (isset($productFilters['quarter'])) $query->whereRaw("EXTRACT(QUARTER FROM $date) = ?", [$productFilters['quarter']]);
      if (isset($productFilters['date'])) $query->whereRaw("$date = ?", [$productFilters['date']]);
      $productSummary = (clone $query)->selectRaw('SUM(record.volume_kg) as volume, SUM(record.other_source_volume_kg) as other_volume, SUM(record.value_php) as value')->first();
-     $monthlyQuery = (clone $query)->whereRaw("YEAR($date) = ?", [$selectedYear]);
+     $monthlyQuery = (clone $query)->whereRaw("EXTRACT(YEAR FROM $date) = ?", [$selectedYear]);
      $productMonthly = collect(\App\Support\ModuleAnalytics::monthly($monthlyQuery, $date, 'SUM(record.volume_kg)'))
          ->mapWithKeys(fn ($total, $month) => [Carbon::createFromFormat('!Y-m', $month)->format('M') => $total])->all();
      \App\Support\ModuleAnalytics::sort($query, $request, array_combine($columns, $columns));

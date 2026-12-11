@@ -51,6 +51,8 @@ class FarmerDirectoryController extends Controller
         $date = Schema::hasColumn('farmers', 'registration_date')
             ? "COALESCE(NULLIF(farmer.registration_date, ''), farmer.created_at)"
             : 'farmer.created_at';
+        $postgres = DB::getDriverName() === 'pgsql';
+        $dateText = $postgres ? "CAST($date AS text)" : $date;
         $region = "CASE WHEN LOWER(TRIM(farmer.region)) IN ('3', '6th', 'iii', 'lll') THEN 'III' ELSE farmer.region END";
         $animals = fn (Builder $animals) => $animals->selectRaw('1')->from('carabaos')
             ->whereColumn('carabaos.farmer_id', 'farmer.id')
@@ -87,9 +89,9 @@ class FarmerDirectoryController extends Controller
 
         $matching->when($filters['cooperative'] ?? null, fn ($q, $id) => $q->where('farmer.cooperative_id', $id))
             ->when($filters['sex'] ?? null, fn ($q, $sex) => $q->whereRaw('LOWER(TRIM(farmer.sex)) = ?', [strtolower($sex)]))
-            ->when($filters['year'] ?? null, fn ($q, $year) => $q->whereRaw("SUBSTR({$date}, 1, 4) = ?", [$year]))
-            ->when($filters['month'] ?? null, fn ($q, $month) => $q->whereRaw("SUBSTR({$date}, 6, 2) = ?", [sprintf('%02d', $month)]))
-            ->when($filters['quarter'] ?? null, fn ($q, $quarter) => $q->whereBetween(DB::raw("SUBSTR({$date}, 6, 2)"), [
+            ->when($filters['year'] ?? null, fn ($q, $year) => $q->whereRaw("SUBSTR({$dateText}, 1, 4) = ?", [$year]))
+            ->when($filters['month'] ?? null, fn ($q, $month) => $q->whereRaw("SUBSTR({$dateText}, 6, 2) = ?", [sprintf('%02d', $month)]))
+            ->when($filters['quarter'] ?? null, fn ($q, $quarter) => $q->whereBetween(DB::raw("SUBSTR({$dateText}, 6, 2)"), [
                 sprintf('%02d', $quarter * 3 - 2), sprintf('%02d', $quarter * 3),
             ]))
             ->when($filters['dateFrom'] ?? null, fn ($q, $from) => $q->whereDate(DB::raw($date), '>=', $from))
@@ -110,7 +112,7 @@ class FarmerDirectoryController extends Controller
         if (isset($sortFields[$sort])) {
             $matching->orderBy($sortFields[$sort], $sort === 'age' ? ($direction === 'asc' ? 'desc' : 'asc') : $direction);
         } else {
-            $comma = "INSTR(farmer.last_name, ',')";
+            $comma = $postgres ? "STRPOS(farmer.last_name, ',')" : "INSTR(farmer.last_name, ',')";
             $legacyName = "COALESCE(TRIM(farmer.first_name), '') = '' AND {$comma} > 0";
             $surname = "CASE WHEN {$legacyName} THEN SUBSTR(farmer.last_name, 1, {$comma} - 1) ELSE farmer.last_name END";
             $givenName = "CASE WHEN {$legacyName} THEN SUBSTR(farmer.last_name, {$comma} + 1) ELSE farmer.first_name END";
@@ -153,7 +155,7 @@ class FarmerDirectoryController extends Controller
                 'provinces' => $provinces,
             ];
             $response['years'] = (clone $query)->whereNotNull(DB::raw($date))
-                ->selectRaw("DISTINCT SUBSTR({$date}, 1, 4) as year")->orderByDesc('year')->pluck('year');
+                ->selectRaw("DISTINCT SUBSTR({$dateText}, 1, 4) as year")->orderByDesc('year')->pluck('year');
         }
 
         return response()->json($response);

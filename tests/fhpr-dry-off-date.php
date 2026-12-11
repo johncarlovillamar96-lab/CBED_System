@@ -16,9 +16,10 @@ use Illuminate\Validation\ValidationException;
 config(['database.connections.dry_off_test' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''], 'database.default' => 'dry_off_test']);
 Schema::create('carabaos',function(Blueprint $table){
     $table->id(); $table->string('classification')->nullable(); $table->string('status'); $table->string('nature_of_exit')->nullable(); $table->timestamp('updated_at')->nullable();
-    $table->integer('cooperative_id')->nullable(); $table->string('registry_number')->nullable();
+    $table->integer('cooperative_id')->nullable(); $table->string('registry_number')->nullable(); $table->string('sex')->nullable();
+    $table->date('birth_date')->nullable();
 });
-DB::table('carabaos')->insert(['id'=>166,'classification'=>'CowLactating','status'=>'Live']);
+DB::table('carabaos')->insert(['id'=>166,'classification'=>'CowLactating','status'=>'Live','sex'=>'Female']);
 Schema::create('mating_records',function(Blueprint $table){
     $table->id();$table->integer('carabao_id');$table->date('mating_date')->nullable();$table->date('pregnancy_check_date')->nullable();$table->string('pregnancy_result')->nullable();
 });
@@ -32,7 +33,7 @@ $controller = app(ModuleController::class);
 $check = function ($pass, $message) { if (! $pass) throw new RuntimeException($message); };
 $response = $controller->updateFhprDryOffDate(Request::create('/fhpr/1/dry-off-date', 'PATCH', ['dry_off_date' => '2026-05-01', 'status_updated' => 'OTHER', 'carabao_id' => 999]), 1);
 $row = DB::table('fhpr_records')->find(1);
-$check($row->dry_off_date === '2026-05-01' && $response->getData()->display_date === 'May 1,2026', 'Save or display format failed');
+$check($row->dry_off_date === '2026-05-01' && $response->getData()->display_date === '1-May-26', 'Save or display format failed');
 $check($row->status_updated === 'CowDry' && $row->carabao_id === 166, 'Classification or animal identity incorrect');
 $check(DB::table('carabaos')->find(166)->classification==='CowDry' && $response->getData()->classification==='CowDry', 'Inventory classification did not update');
 $check(json_decode($row->source_data,true)['fhpr_lactation_start_date']==='2025-07-31', 'Original start date was not preserved');
@@ -45,7 +46,7 @@ foreach (['2026-02-30', 'invalid', '05/01/2026', '2025-07-30'] as $invalid) {
     $check((array) DB::table('fhpr_records')->find(1) === $before, 'Validation failure changed data');
 }
 $response=$controller->updateFhprDryOffDate(Request::create('/fhpr/1/dry-off-date','PATCH',['dry_off_date'=>'2026-05-31']),1);
-$check($response->getData()->days_in_milk===304 && $response->getData()->lactation_start_display==='July 31,2025', 'July 31 to May 31 must be 304 days');
+$check($response->getData()->days_in_milk===304 && $response->getData()->lactation_start_display==='31-Jul-25', 'July 31 to May 31 must be 304 days');
 $controller->updateFhprDryOffDate(Request::create('/fhpr/1/dry-off-date','PATCH',['dry_off_date'=>'2026-06-01']),1);
 $check(DB::table('fhpr_records')->find(1)->days_in_milk===305, 'Repeated edits moved the start date');
 $controller->updateFhprDryOffDate(Request::create('/fhpr/1/dry-off-date', 'PATCH', ['dry_off_date' => null]), 1);

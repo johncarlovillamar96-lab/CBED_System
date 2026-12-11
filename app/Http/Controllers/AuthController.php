@@ -19,6 +19,7 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
+        $this->normalizePostgresEmail($request);
         $credentials = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
             'password' => ['required', 'string', 'max:72'],
@@ -80,6 +81,7 @@ class AuthController extends Controller
 
     public function signup(Request $request)
     {
+        $this->normalizePostgresEmail($request);
         $data = $request->validateWithBag('signup', [
             'first_name' => ['required', 'string', 'max:127'],
             'last_name' => ['required', 'string', 'max:127'],
@@ -108,6 +110,7 @@ class AuthController extends Controller
 
     public function updateAccount(Request $request, int $account)
     {
+        $this->normalizePostgresEmail($request);
         $data = $request->validateWithBag('accountEdit', [
             'first_name' => ['required', 'string', 'max:127'],
             'last_name' => ['required', 'string', 'max:127'],
@@ -157,5 +160,13 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('login');
+    }
+
+    private function normalizePostgresEmail(Request $request): void
+    {
+        $email = $request->input('email');
+        if (is_string($email) && DB::getDriverName() === 'pgsql') {
+            $request->merge(['email' => mb_strtolower($email)]);
+        }
     }
 }

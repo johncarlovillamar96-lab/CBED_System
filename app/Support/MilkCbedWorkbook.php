@@ -355,6 +355,10 @@ class MilkCbedWorkbook
 
     private function keyExpression(): string
     {
+        if (DB::getDriverName() === 'pgsql') {
+            return "source_data->>'milk_import_key'";
+        }
+
         return "CASE WHEN JSON_VALID(source_data) THEN JSON_UNQUOTE(JSON_EXTRACT(source_data, '$.milk_import_key')) END";
     }
 

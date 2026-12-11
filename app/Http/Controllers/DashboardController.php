@@ -47,10 +47,11 @@ class DashboardController extends Controller
         $cooperativeMilk = collect();
         $monthlyMilk = array_fill(0, 12, null);
         if (Schema::hasTable('milk_records')) {
-            $milkYears = DB::table('milk_records')
+            $milkYearsQuery = DB::table('milk_records');
+            $milkYears = $milkYearsQuery
                 ->whereNotNull('record_date')
                 ->whereNotNull('total_liters')
-                ->selectRaw('YEAR(record_date) as production_year')
+                ->selectRaw(\App\Support\ModuleAnalytics::datePart($milkYearsQuery, 'YEAR', 'record_date').' as production_year')
                 ->distinct()
                 ->pluck('production_year')
                 ->map(fn ($year) => (int) $year)
@@ -75,8 +76,9 @@ class DashboardController extends Controller
                 ->orderByRaw('CASE WHEN cooperative.id IS NULL THEN 1 ELSE 0 END')
                 ->orderBy('cooperative.cooperative_name')
                 ->get();
-            foreach ($milkRecords->selectRaw('MONTH(record.record_date) as production_month, SUM(record.total_liters) as total_liters')
-                ->groupByRaw('MONTH(record.record_date)')->get() as $month) {
+            $productionMonth = \App\Support\ModuleAnalytics::datePart($milkRecords, 'MONTH', 'record.record_date');
+            foreach ($milkRecords->selectRaw("$productionMonth as production_month, SUM(record.total_liters) as total_liters")
+                ->groupByRaw($productionMonth)->get() as $month) {
                 $monthlyMilk[(int) $month->production_month - 1] = (float) $month->total_liters;
             }
         }

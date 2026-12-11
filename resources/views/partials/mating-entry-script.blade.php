@@ -55,6 +55,8 @@ function breedingPage(monitoringMode = false){return {
     deleteRecord:null,deleting:false,deleteError:'',
     noticeTimer:null,rowKey:0,page:1,perPage: 15,
     monitoringMatingContext: null,
+    monitoringMatingHistory: [],
+    monitoringMatingHistoryStatus: '',
 
     fields:[
         'cooperative','farmer','animal_id','breeding_date','mating_type',
@@ -418,9 +420,11 @@ function breedingPage(monitoringMode = false){return {
             actual_calving: data.actual_calving ?? '',
             record_date: data.record_date ?? '',
             remarks: data.remarks ?? '',
+            existing_mating_id: data.existing_mating_id ?? null,
         }];
         const rowKey = this.bulkRows[0]._key;
         this.$root.showModal();
+        this.loadMonitoringMatingHistory(context, rowKey, JSON.stringify(this.bulkRows[0]));
         if (!this.semenBulls.length) {
             try {
                 await this.loadSemenBulls(await context.lookupBulls?.());
@@ -437,10 +441,70 @@ function breedingPage(monitoringMode = false){return {
         }
     },
 
+    async loadMonitoringMatingHistory(context, rowKey, initialRow) {
+        this.monitoringMatingHistory = context.cachedMatings ?? [];
+        this.monitoringMatingHistoryStatus = 'Loading mating history…';
+        const stillOpen = () => this.monitoringMatingContext && this.bulkRows[0]?._key === rowKey;
+        try {
+            if (!navigator.onLine) {
+                if (!context.cachedMatings) throw new Error();
+            } else {
+                const response = await fetch(context.matingRecordsUrl, {headers: {Accept: 'application/json'}, cache: 'no-store'});
+                if (!response.ok || response.redirected) throw new Error();
+                const records = await response.json();
+                if (!Array.isArray(records)) throw new Error();
+                if (stillOpen()) this.monitoringMatingHistory = records;
+            }
+            if (stillOpen()) this.monitoringMatingHistoryStatus = this.monitoringMatingHistory.length ? '' : 'No saved mating or pregnancy diagnosis records.';
+        } catch {
+            if (stillOpen()) this.monitoringMatingHistoryStatus = this.monitoringMatingHistory.length
+                ? 'Showing cached history. The latest records could not be loaded.'
+                : 'Could not load mating history.';
+        }
+        if (!stillOpen() || context.hasService || JSON.stringify(this.bulkRows[0]) !== initialRow) return;
+        const latest = this.monitoringMatingHistory.filter(record => !record.pd_only && record.mating_date && record.mating_type)
+            .sort((a, b) => b.mating_date.localeCompare(a.mating_date) || Number(b.id) - Number(a.id))[0];
+        if (latest) this.fillSavedMonitoringMating(latest);
+    },
+
+    fillSavedMonitoringMating(record) {
+        Object.assign(this.bulkRows[0], {
+            existing_mating_id: Number(record.id),
+            breeding_date: record.mating_date,
+            mating_type: this.normalizeMatingType(record.mating_type),
+            semen_bull_id: String(record.semen_bull_id ?? ''),
+            bull_id: record.bull_id ?? '',
+            bull_name: record.bull_name ?? '',
+            straws: record.semen_used ?? '',
+            heat_status: record.estrus_type ?? '',
+            mating_technician: record.technician ?? '',
+            pd_date: record.pregnancy_check_date ?? '',
+            pd_result: this.normalizePDResult(record.pregnancy_result),
+            pregnancy_months: record.pregnancy_months ?? '',
+            pd_technician: record.pd_technician ?? '',
+            expected_calving: record.expected_calving_date ?? '',
+            actual_calving: record.actual_calving_date ?? '',
+            record_date: record.record_date ?? '',
+            remarks: record.remarks ?? '',
+        });
+    },
+
+    startNewMonitoringMating(row) {
+        Object.assign(row, this.emptyRow(), {
+            _key: row._key,
+            farmer_id: row.farmer_id,
+            farmer: row.farmer,
+            carabao_id: row.carabao_id,
+            animal_id: row.animal_id,
+            breeding_date: this.monitoringMatingContext.reportDate,
+            existing_mating_id: null,
+        });
+    },
+
     saveMonitoringMating() {
         const row = this.bulkRows[0];
         if (row.pd_only) {
-            const result = {Positive: 'Pregnant', Negative: 'Not Pregnant', Inconclusive: 'Inconclusive'}[row.pd_result];
+            const result = {Positive: 'Pregnant', Negative: 'Not Pregnant', Inconclusive: 'Inconclusive', 'Under Observation': 'Under Observation'}[row.pd_result];
             if (!row.pd_date || !result || !row.pd_technician?.trim()) {
                 this.msg('Enter the PD date, result, and confirming technician.', 'error');
                 return;
@@ -466,6 +530,7 @@ function breedingPage(monitoringMode = false){return {
         const data = this.toPayload(row);
         this.finishMonitoringMating({
             ...this.monitoringMatingContext.data,
+            existing_mating_id: row.existing_mating_id,
             pd_only: false,
             mating_form: true,
             method: data.mating_type,
@@ -477,7 +542,7 @@ function breedingPage(monitoringMode = false){return {
             estrus_type: data.estrus_type,
             technician: data.mating_technician,
             pd_date: data.pd_date,
-            pregnancy_status: ({Positive: 'Pregnant', Negative: 'Not Pregnant', Inconclusive: 'Inconclusive'})[data.pd_result] ?? null,
+            pregnancy_status: ({Positive: 'Pregnant', Negative: 'Not Pregnant', Inconclusive: 'Inconclusive', 'Under Observation': 'Under Observation'})[data.pd_result] ?? null,
             pregnancy_months: data.pregnancy_months,
             pd_technician: data.pd_technician,
             expected_calving: data.expected_calving_date,
@@ -703,7 +768,7 @@ function breedingPage(monitoringMode = false){return {
                 return false;
             }
 
-            if (!['Pending', 'Positive', 'Negative'].includes(r.pd_result) && !(monitoringMode && r.pd_result === 'Inconclusive')) {
+            if (!['Pending', 'Positive', 'Negative'].includes(r.pd_result) && !(monitoringMode && ['Inconclusive', 'Under Observation'].includes(r.pd_result))) {
                 this.msg('Row ' + row + ': Select a valid PD result.', 'error');
                 return false;
             }

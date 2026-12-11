@@ -89,7 +89,7 @@ $combined = [
     'year' => '2025', 'quarter' => '1', 'month' => '3', 'dateFrom' => '2025-03-15', 'dateTo' => '2025-03-15',
     'animals' => 'without',
 ];
-$page = $fetch([...$combined, 'page' => '2', 'sort' => 'id', 'direction' => 'desc']);
+$page = $fetch([...$combined, 'per_page' => '10', 'page' => '2', 'sort' => 'id', 'direction' => 'desc']);
 $check($page['total'] === 11 && $page['page'] === 2 && $page['farmers'][0]['id'] === $ids[4], 'Combined filters must hold on the sorted second page.');
 $check($page['options']['province'] === ['North'] && $page['options']['barangay'] === ['East'], 'Location options must respect parent selections.');
 $export = $fetch([...$combined, 'animals' => 'with', 'export' => '1']);

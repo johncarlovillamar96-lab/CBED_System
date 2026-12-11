@@ -1942,10 +1942,17 @@ class CooperativeWorkbookImportController extends Controller
                         '$.coop_name',
                         '$.association_name',
                     ] as $path) {
-                        $sourceQuery->orWhereRaw(
-                            "JSON_UNQUOTE(JSON_EXTRACT(source_data, ?)) = ?",
-                            [$path, $sourceCooperativeLabel]
-                        );
+                        if (DB::getDriverName() === 'pgsql') {
+                            $sourceQuery->orWhereRaw(
+                                'json_extract_path_text(source_data, CAST(? AS text)) = ?',
+                                [trim(substr($path, 2), '"'), $sourceCooperativeLabel]
+                            );
+                        } else {
+                            $sourceQuery->orWhereRaw(
+                                "JSON_UNQUOTE(JSON_EXTRACT(source_data, ?)) = ?",
+                                [$path, $sourceCooperativeLabel]
+                            );
+                        }
                     }
                 });
             }

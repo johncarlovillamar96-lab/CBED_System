@@ -49,8 +49,8 @@ class MonitoringReportController extends Controller
             ->when($filters['visit_date'] ?? null, fn ($reports, $date) => $reports->where('report.report_date', $date));
         $term = trim($filters['report_search'] ?? '');
         if ($term !== '') {
-            $query->where(fn ($matching) => $matching->where('report.cooperative_name', 'like', '%'.$term.'%')
-                ->orWhere('creator.name', 'like', '%'.$term.'%'));
+            $query->where(fn ($matching) => $matching->whereLike('report.cooperative_name', '%'.$term.'%')
+                ->orWhereLike('creator.name', '%'.$term.'%'));
         }
 
         $detailQuery = fn ($details) => $details->selectRaw('1')->from('monitoring_report_details as detail')
@@ -59,7 +59,7 @@ class MonitoringReportController extends Controller
             $specification = $filters['report_specification'];
             $query->whereExists(fn ($details) => $detailQuery($details)->where(fn ($matching) =>
                 $matching->where('detail.monitoring_specification', $specification)
-                    ->orWhereRaw("JSON_CONTAINS_PATH(detail.monitoring_data, 'one', ?)", ['$._additional_services.'.$specification])));
+                    ->orWhereJsonContainsKey('detail.monitoring_data->_additional_services->'.$specification)));
         }
         foreach (['report_availability' => 'availability_status', 'report_status' => 'monitoring_status'] as $filter => $column) {
             if (isset($filters[$filter])) {
@@ -107,7 +107,7 @@ class MonitoringReportController extends Controller
     {
         $diagnoses = DB::table('monitoring_report_details as detail')
             ->join('monitoring_reports as report', 'report.id', '=', 'detail.monitoring_report_id')
-            ->where('detail.monitoring_data', 'like', '%"pd_only"%')
+            ->whereLike('detail.monitoring_data', '%"pd_only"%')
             ->get(['detail.id', 'detail.monitoring_specification', 'detail.monitoring_data', 'detail.registry_number',
                 'detail.animal_database_id', 'detail.farmer_name', 'report.cooperative_id', 'report.cooperative_name', 'report.report_date'])
             ->map(function ($detail) {
@@ -133,6 +133,7 @@ class MonitoringReportController extends Controller
                     'pd_result' => match ($diagnosis['pregnancy_status'] ?? null) {
                         'Pregnant' => 'Positive',
                         'Not Pregnant' => 'Negative',
+                        'Under Observation' => 'Under Observation',
                         default => 'Inconclusive',
                     },
                     'pregnancy_months' => $diagnosis['pregnancy_months'] ?? null,
@@ -335,7 +336,8 @@ class MonitoringReportController extends Controller
             ->leftJoin('semen_bulls as bull', 'bull.id', '=', 'mating.semen_bull_id')
             ->select('mating.id', 'mating.mating_date', 'mating.mating_type', 'mating.actual_calving_date',
                 'mating.pregnancy_result', 'mating.pregnancy_check_date', 'mating.expected_calving_date',
-                'mating.source_data', 'mating.carabao_id', 'mating.registry_number')
+                'mating.source_data', 'mating.carabao_id', 'mating.registry_number',
+                'mating.semen_bull_id', 'mating.technician', 'mating.remarks', 'bull.bull_name')
             ->selectRaw("COALESCE(NULLIF(mating.bull_id, ''), bull.bull_id) as bull_id")
             ->orderByDesc('mating.mating_date')->orderByDesc('mating.id');
     }
@@ -363,6 +365,9 @@ class MonitoringReportController extends Controller
         $fields = $source['mating_api_fields'] ?? $source['monitoring_fields'] ?? [];
         $record->pregnancy_months = $source['pregnancy_months'] ?? $fields['pregnancy_months'] ?? null;
         $record->pd_technician = $source['pd_technician'] ?? $fields['pd_technician'] ?? $source['confirmed by_18'] ?? null;
+        $record->estrus_type = $fields['estrus_type'] ?? $source['estrus_type'] ?? $source['type of estrus_7'] ?? null;
+        $record->semen_used = $fields['semen_used'] ?? $fields['straws_used'] ?? $source['semen_used'] ?? null;
+        $record->record_date = $fields['record_date'] ?? $source['record_date'] ?? null;
         unset($record->source_data);
 
         return $record;
@@ -374,7 +379,7 @@ class MonitoringReportController extends Controller
             ->join('monitoring_reports as report', 'report.id', '=', 'detail.monitoring_report_id')
             ->where('report.cooperative_id', $cooperative)
             ->whereIn('detail.carabao_id', $animalIds)
-            ->where('detail.monitoring_data', 'like', '%"pd_only"%')
+            ->whereLike('detail.monitoring_data', '%"pd_only"%')
             ->orderByDesc('detail.id')
             ->get(['detail.id', 'detail.carabao_id', 'detail.monitoring_specification', 'detail.monitoring_data'])
             ->map(function ($detail) {
@@ -405,13 +410,13 @@ class MonitoringReportController extends Controller
             ->whereRaw("LOWER(TRIM(COALESCE(animal.sex, ''))) IN ('female', 'f', 'male', 'm')")
             ->whereRaw("LOWER(TRIM(COALESCE(animal.status, ''))) IN ('live', 'alive', 'active')")
             ->whereNull('animal.death_date')
-            ->whereRaw("LOWER(COALESCE(animal.exit_reason, '')) NOT REGEXP ?", [$exitPattern])
+            ->whereRaw("LOWER(COALESCE(animal.exit_reason, '')) ".(DB::getDriverName() === 'pgsql' ? '!~' : 'NOT REGEXP').' ?', [$exitPattern])
             ->whereNotExists(fn ($query) => $query->from('nature_of_exits')
                 ->whereColumn('nature_of_exits.carabao_id', 'animal.id')
-                ->whereRaw("LOWER(COALESCE(nature_of_exits.nature_of_exit, '')) REGEXP ?", [$exitPattern]));
+                ->whereRaw("LOWER(COALESCE(nature_of_exits.nature_of_exit, '')) ".(DB::getDriverName() === 'pgsql' ? '~' : 'REGEXP').' ?', [$exitPattern]));
 
         if (Schema::hasColumn('carabaos', 'nature_of_exit')) {
-            $animals->whereRaw("LOWER(COALESCE(animal.nature_of_exit, '')) NOT REGEXP ?", [$exitPattern]);
+            $animals->whereRaw("LOWER(COALESCE(animal.nature_of_exit, '')) ".(DB::getDriverName() === 'pgsql' ? '!~' : 'NOT REGEXP').' ?', [$exitPattern]);
         }
 
         return CooperativeReportingCounts::whereAnimalMembership($animals, $cooperativeId);
@@ -687,11 +692,12 @@ class MonitoringReportController extends Controller
             ],
             'breeding' => [
                 'pd_only' => ['nullable', 'boolean'],
+                'existing_mating_id' => ['nullable', 'integer', 'min:1'],
                 'mating_form' => ['nullable', 'boolean'], 'bull_name' => ['nullable', 'string', 'max:255'],
                 'pd_technician' => ['nullable', 'string', 'max:255'], 'actual_calving' => ['nullable', 'date'],
                 'breeding_date' => ['nullable', 'date'], 'method' => ['nullable', 'in:AI,NM'], 'semen_bull_id' => ['nullable', 'integer', 'exists:semen_bulls,id'],
                 'bull_id' => ['nullable', 'string', 'max:255'], 'semen_used' => ['nullable', 'integer', 'min:0'], 'pd_date' => ['nullable', 'date'],
-                'record_date' => ['nullable', 'date'], 'pregnancy_status' => ['nullable', 'in:Pregnant,Not Pregnant,Inconclusive'],
+                'record_date' => ['nullable', 'date'], 'pregnancy_status' => ['nullable', 'in:Pregnant,Not Pregnant,Inconclusive,Under Observation'],
                 'estrus_type' => ['nullable', 'in:ES,NH,FTAI'], 'technician' => ['nullable', 'string', 'max:255'], 'pregnancy_months' => ['nullable', 'integer', 'min:0', 'max:11'],
                 'expected_calving' => ['nullable', 'date'], 'natural_mating_details' => ['nullable', 'string', 'max:2000'], 'findings' => ['nullable', 'string', 'max:2000'], 'remarks' => ['nullable', 'string', 'max:2000'],
             ],
@@ -826,7 +832,7 @@ class MonitoringReportController extends Controller
                     && empty($animal->death_date)
                     && ! preg_match('/out|dead|deceas|culled|sold|transfer|dispos|exit/i', (string) ($animal->exit_reason ?? '').' '.(string) ($animal->nature_of_exit ?? ''))
                     && ! DB::table('nature_of_exits')->where('carabao_id', $animal->id)
-                        ->whereRaw("LOWER(COALESCE(nature_of_exit, '')) REGEXP ?", ['out|dead|deceas|culled|sold|transfer|dispos|exit'])->exists();
+                        ->whereRaw("LOWER(COALESCE(nature_of_exit, '')) ".(DB::getDriverName() === 'pgsql' ? '~' : 'REGEXP').' ?', ['out|dead|deceas|culled|sold|transfer|dispos|exit'])->exists();
                 abort_unless($isLive, 422, 'Only live animals can be added to a monitoring report.');
             }
 
@@ -1175,7 +1181,7 @@ class MonitoringReportController extends Controller
                 'mating_type' => $method === 'AI' ? 'AI' : 'NM', 'bull_id' => $bull?->bull_id ?: ($data['bull_id'] ?? null),
                 'semen_bull_id' => $bull?->id, 'technician' => $method === 'AI' || ($data['mating_form'] ?? false) ? ($data['technician'] ?? null) : null,
                 'pregnancy_check_date' => $data['pd_date'] ?? null,
-                'pregnancy_result' => match ($data['pregnancy_status'] ?? null) {'Pregnant' => 'Positive', 'Not Pregnant' => 'Negative', 'Inconclusive' => 'Inconclusive', default => ($data['mating_form'] ?? false) ? 'Pending' : null},
+                'pregnancy_result' => match ($data['pregnancy_status'] ?? null) {'Pregnant' => 'Positive', 'Not Pregnant' => 'Negative', 'Inconclusive' => 'Inconclusive', 'Under Observation' => 'Under Observation', default => ($data['mating_form'] ?? false) ? 'Pending' : null},
                 'expected_calving_date' => $data['expected_calving'] ?? null,
                 'remarks' => trim(implode(' · ', array_filter([$data['natural_mating_details'] ?? null, $data['findings'] ?? null, $data['remarks'] ?? $detail->remarks]))) ?: null,
                 'source_data' => json_encode($sourceData + ['semen_used' => $data['semen_used'] ?? null, 'pregnancy_months' => $data['pregnancy_months'] ?? null], JSON_UNESCAPED_UNICODE),
@@ -1183,9 +1189,24 @@ class MonitoringReportController extends Controller
             ];
             if ($data['mating_form'] ?? false) $recordFields['actual_calving_date'] = $data['actual_calving'] ?? null;
             $existingId = $detail->destination_module === $module ? $detail->destination_record_id : null;
-            if ($existingId && DB::table('mating_records')->where('id', $existingId)->exists()) {
-                DB::table('mating_records')->where('id', $existingId)->update($recordFields);
-                $recordId = (int) $existingId;
+            $requestedId = $data['existing_mating_id'] ?? null;
+            if ($requestedId) {
+                abort_if($existingId && (int) $existingId !== (int) $requestedId, 422, 'This monitoring service already links to another mating record.');
+                $existingId = $requestedId;
+            }
+            $reportCooperativeId = $existingId ? DB::table('monitoring_reports')->where('id', $reportId)->value('cooperative_id') : null;
+            $existing = $existingId ? DB::table('mating_records')->where('id', $existingId)
+                ->where(fn ($query) => $query->where('carabao_id', $animal->id)
+                    ->orWhere(fn ($legacy) => $legacy->whereNull('carabao_id')
+                        ->where('cooperative_id', $reportCooperativeId)
+                        ->whereIn('registry_number', array_filter([$animal->registry_number, $animal->animal_id]))))
+                ->lockForUpdate()->first() : null;
+            abort_if($requestedId && ! $existing, 422, 'The selected mating record no longer belongs to this animal.');
+            if ($existing) {
+                $previousSource = json_decode((string) $existing->source_data, true) ?: [];
+                $recordFields['source_data'] = json_encode(array_replace($previousSource, json_decode($recordFields['source_data'], true)), JSON_UNESCAPED_UNICODE);
+                DB::table('mating_records')->where('id', $existing->id)->update($recordFields);
+                $recordId = (int) $existing->id;
             } else {
                 $recordId = DB::table('mating_records')->insertGetId($recordFields + ['created_at' => now()]);
             }
