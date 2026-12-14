@@ -1,13 +1,27 @@
-/.env
-/.env.*
+.env
+.env.*
+*.env
 !.env.example
 !.env.supabase-test.example
+*.bak
+*.dump
+*.dump.partial
+*.pgdump
+*.sql
+*.sql.gz
+*.key
+*.pem
+*.crt
+*.cer
+*.p12
+*.pfx
+.pgpass
+pgpass.conf
 /vendor/
 /node_modules/
 /public/build/
 /public/hot
 /public/storage
-/storage/*.key
 /storage/app/private/backups/
 /storage/app/backups/
 /storage/app/private/cooperative-workbook-batches/
@@ -21,5 +35,6 @@
 .DS_Store
 Thumbs.db
 /resources/data/calf-drop-history.json
+/calf-drop-reconciliation.csv
 
 /outputs/
