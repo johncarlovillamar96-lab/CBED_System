@@ -161,6 +161,22 @@ class TransferCbedDatabase extends Command
     private function copyRows(Connection $source, Connection $target, string $schema, array $metadata): void
     {
         $grammar = $target->getQueryGrammar();
+        // PostgreSQL smallint cannot hold the upper half of MySQL's unsigned smallint range.
+        $unsignedSmallints = $source->select(
+            "SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = ? AND DATA_TYPE = 'smallint' AND COLUMN_TYPE LIKE '%unsigned%'",
+            [$source->getDatabaseName()]
+        );
+        foreach ($unsignedSmallints as $column) {
+            $table = $column->table_name;
+            $name = $column->column_name;
+            if (($metadata[$table][0][$name] ?? null) === 'int2' && $source->table($table)->max($name) > 32767) {
+                $qualifiedTable = $grammar->wrapTable($schema.'.'.$table);
+                $quotedColumn = $grammar->wrap($name);
+                $target->statement("ALTER TABLE $qualifiedTable ALTER COLUMN $quotedColumn TYPE integer");
+            }
+        }
+
         $restore = [];
         // Defer checks while loading so self-references and cross-table cycles can be copied.
         foreach ($metadata as $table => [, $keys]) {
@@ -203,7 +219,11 @@ class TransferCbedDatabase extends Command
             if (isset($columns['id'])) {
                 $sequence = $target->scalar('SELECT pg_get_serial_sequence(?, ?)', [$grammar->wrapTable($schema.'.'.$table), 'id']);
                 if ($sequence !== null) {
-                    $next = max(1, (int) $target->table($table)->max('id') + 1);
+                    $sourceNext = $source->scalar(
+                        'SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?',
+                        [$source->getDatabaseName(), $table]
+                    );
+                    $next = max(1, (int) $sourceNext, (int) $target->table($table)->max('id') + 1);
                     $target->statement("ALTER SEQUENCE $sequence RESTART WITH $next");
                 }
             }

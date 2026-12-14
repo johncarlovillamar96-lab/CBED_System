@@ -32,7 +32,7 @@ final class AthenaGroq
             && ($model['active'] ?? true) !== false);
     }
 
-    public function route(array $messages, string $guide, bool $requireTool = false): array
+    public function route(AthenaPrompt $prompt, array $questions, array $previous = [], bool $requireTool = false): array
     {
         if (($error = $this->inferenceConfigurationError()) !== null) {
             throw new UnexpectedValueException($error);
@@ -40,7 +40,7 @@ final class AthenaGroq
 
         $response = $this->client()->post($this->baseUrl().'/chat/completions', [
             'model' => config('services.athena.model'),
-            'messages' => [['role' => 'system', 'content' => $guide], ...$messages],
+            'messages' => $prompt->messages($questions, $previous),
             'service_tier' => 'on_demand',
             'reasoning_effort' => 'low',
             'reasoning_format' => 'hidden',

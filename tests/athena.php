@@ -10,6 +10,7 @@ use App\Http\Controllers\ModuleController;
 use App\Models\User;
 use App\Support\AthenaData;
 use App\Support\AthenaGroq;
+use App\Support\AthenaPrompt;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -429,6 +430,35 @@ foreach (Http::recorded() as [$sent]) {
     same(AthenaGroq::TOOL, $sent->data()['tools'][0]['function']['name'], 'Groq receives the named native tool');
     same(false, str_contains(json_encode($sent->data()), 'TEST-1'), 'Animal-level rows stay out of the provider request');
 }
+\Illuminate\Support\Facades\Cache::store('file')->forget('athena:groq-cooldown');
+Http::swap(new \Illuminate\Http\Client\Factory);
+Http::preventStrayRequests();
+Http::fake([$url => Http::response(toolReply([['module' => 'animals', 'filters' => ['farmer' => 'VALUE1']]]))]);
+$privateInput = chatRequest('How many animals for farmer "Example Farmer"?');
+$privateInput->setUserResolver(fn () => $admin);
+$privateResult = $controller->chat($privateInput, $data);
+same(200, $privateResult->getStatusCode(), 'An opaque farmer name still resolves locally');
+same('Example Farmer', $privateResult->getData(true)['data'][0]['filters']['farmer'], 'Authorized farmer filter is restored locally');
+same(false, str_contains(json_encode(Http::recorded()->first()[0]->data()), 'Example Farmer'), 'Typed farmer name never reaches Groq');
+$credential = chatRequest('DB_PASSWORD=synthetic-only');
+$credential->setUserResolver(fn () => $admin);
+same(422, $controller->chat($credential, $data)->getStatusCode(), 'Credential-shaped input is rejected');
+same(1, Http::recorded()->count(), 'Credential-shaped input does not cause an outbound call');
+
+$namePrompt = new AthenaPrompt;
+$nameMessages = $namePrompt->messages([['role' => 'user', 'content' => 'How many animals for farmer Milk Farmer?']], []);
+same('how many animals for farmer VALUE1', $nameMessages[1]['content'], 'Scoped names made of reporting words still stay local');
+
+$prompt = new AthenaPrompt;
+$messages = $prompt->messages(
+    [['role' => 'user', 'content' => 'Paano naman noong 2025?']],
+    [['module' => 'animals', 'filters' => ['farmer' => 'Example Farmer', 'technician' => 'Test Person']]]
+);
+same(false, str_contains(json_encode($messages), 'Test Person'), 'Prior technician filters stay local');
+same(false, str_contains(json_encode($messages), 'Example Farmer'), 'Prior farmer filters stay local');
+same([['module' => 'animals', 'filters' => ['farmer' => 'Example Farmer', 'date_from' => '2025-02-01']]],
+    $prompt->restore([['module' => 'animals', 'filters' => ['farmer' => 'VALUE2', 'date_from' => 'YEAR1-02-01']]]),
+    'Follow-up filters and year-based date bounds are restored locally');
 Http::fake(['https://api.groq.com/openai/v1/models' => Http::response(['data' => [
     ['id' => AthenaGroq::MODEL, 'active' => true],
 ]])]);

@@ -34,19 +34,30 @@ class DashboardController extends Controller
             'health_records',
         ];
 
-        $counts = [];
-
+        $schema = Schema::getFacadeRoot();
+        $available = array_fill_keys($schema->getTableListing($schema->getCurrentSchemaName(), schemaQualified: false), true);
+        $counts = array_fill_keys($tables, 0);
+        $countQueries = null;
         foreach ($tables as $table) {
-            $counts[$table] = Schema::hasTable($table)
-                ? DB::table($table)->count()
-                : 0;
+            if (! isset($available[$table]) || $table === 'carabaos') {
+                continue;
+            }
+            $query = DB::table($table)->selectRaw('? AS source_table, COUNT(*) AS total', [$table]);
+            if ($countQueries === null) {
+                $countQueries = $query;
+            } else {
+                $countQueries->unionAll($query);
+            }
+        }
+        foreach ($countQueries?->get() ?? [] as $count) {
+            $counts[$count->source_table] = (int) $count->total;
         }
         $currentYear = now('Asia/Manila')->year;
         $milkYear = $currentYear;
         $milkYears = collect([$currentYear]);
         $cooperativeMilk = collect();
         $monthlyMilk = array_fill(0, 12, null);
-        if (Schema::hasTable('milk_records')) {
+        if (isset($available['milk_records'])) {
             $milkYearsQuery = DB::table('milk_records');
             $milkYears = $milkYearsQuery
                 ->whereNotNull('record_date')
@@ -93,17 +104,23 @@ class DashboardController extends Controller
         $provincialSummary = [];
         $pregnancyMethods = ['AI' => 0, 'NM' => 0, 'Unknown' => 0];
         $pregnantAnimals = [];
-        if (Schema::hasTable('carabaos')) {
-            $animalSummary['animals'] = DB::table('carabaos')->count();
-            $animalSummary['live'] = DB::table('carabaos')->where('status', 'Live')->count();
-            $animalSummary['dead'] = DB::table('carabaos')->where('status', 'Dead')->count();
-            $animalSummary['lactating'] = DB::table('carabaos')->whereRaw('LOWER(lactation_status) LIKE ?', ['%lactat%'])->count();
-            $animalSummary['dry'] = DB::table('carabaos')->whereRaw('LOWER(lactation_status) LIKE ?', ['%dry%'])->count();
-            $animalSummary['parity'] = (int) DB::table('carabaos')->sum('parity');
-            foreach ([0, 1, 2, 3] as $parity) {
-                $animalSummary['parity_'.$parity] = DB::table('carabaos')->where('parity', $parity)->count();
-            }
-            $animalSummary['parity_4_plus'] = DB::table('carabaos')->where('parity', '>=', 4)->count();
+        if (isset($available['carabaos'])) {
+            $totals = DB::table('carabaos')->selectRaw(
+                'COUNT(*) AS animals,
+                COUNT(CASE WHEN status = ? THEN 1 END) AS live,
+                COUNT(CASE WHEN status = ? THEN 1 END) AS dead,
+                COUNT(CASE WHEN LOWER(lactation_status) LIKE ? THEN 1 END) AS lactating,
+                COUNT(CASE WHEN LOWER(lactation_status) LIKE ? THEN 1 END) AS dry,
+                COALESCE(SUM(parity), 0) AS parity,
+                COUNT(CASE WHEN parity = 0 THEN 1 END) AS parity_0,
+                COUNT(CASE WHEN parity = 1 THEN 1 END) AS parity_1,
+                COUNT(CASE WHEN parity = 2 THEN 1 END) AS parity_2,
+                COUNT(CASE WHEN parity = 3 THEN 1 END) AS parity_3,
+                COUNT(CASE WHEN parity >= 4 THEN 1 END) AS parity_4_plus',
+                ['Live', 'Dead', '%lactat%', '%dry%']
+            )->first();
+            $animalSummary = array_replace($animalSummary, array_map('intval', (array) $totals));
+            $counts['carabaos'] = $animalSummary['animals'];
 
             $classificationSummary = DB::table('carabaos')
                 ->get(['classification', 'sex'])
@@ -200,7 +217,7 @@ class DashboardController extends Controller
         }
 
         $latestDiagnoses = collect();
-        if ($pregnantAnimals !== [] && Schema::hasTable('mating_records')) {
+        if ($pregnantAnimals !== [] && isset($available['mating_records'])) {
             $latestDiagnoses = DB::table('mating_records')
                 ->whereIntegerInRaw('carabao_id', $pregnantAnimals)
                 ->whereNotNull('pregnancy_check_date')
@@ -210,7 +227,7 @@ class DashboardController extends Controller
                 ->unique('carabao_id')->keyBy('carabao_id');
         }
         $lastBirths = collect();
-        if ($latestDiagnoses->isNotEmpty() && Schema::hasTable('calves')) {
+        if ($latestDiagnoses->isNotEmpty() && isset($available['calves'])) {
             $lastBirths = DB::table('calves')->whereIntegerInRaw('dam_id', $pregnantAnimals)
                 ->selectRaw('dam_id, MAX(birth_date) as latest_birth')->groupBy('dam_id')->pluck('latest_birth', 'dam_id');
         }
