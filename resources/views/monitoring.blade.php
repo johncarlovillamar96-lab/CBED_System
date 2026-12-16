@@ -75,7 +75,7 @@
                         <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Row
                     </button>
                 </div>
-                <p id="monitoring-loading" role="status" class="hidden rounded-lg bg-slate-50 p-4 text-sm text-slate-600"><i class="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true"></i>Loading cooperative animals&hellip;</p>
+                <div id="monitoring-loading" class="hidden">@include('partials.animal-loading')</div>
                 <p id="monitoring-error" role="alert" class="hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
                     <span id="monitoring-error-message"></span>
                     <button type="button" id="monitoring-retry" class="ml-2 hidden font-semibold underline">Retry</button>
@@ -135,7 +135,7 @@
             <footer class="flex flex-wrap justify-end gap-2 border-t bg-slate-50 p-4">
                 <button x-show="monitoringMatingContext?.hasService" type="button" @click="finishMonitoringMating(null)" class="mr-auto rounded-lg px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Remove service</button>
                 <button type="button" @click="$root.close()" class="dash-button">Cancel</button>
-                <button type="submit" class="cbed-save-button" x-text="monitoringMatingContext?.hasService ? 'Update Record' : 'Save Record'">Save Record</button>
+                <button type="submit" :disabled="monitoringMatingHistoryStatus.startsWith('Loading')" class="cbed-save-button" x-text="monitoringMatingContext?.hasService ? 'Update Record' : 'Save Record'">Save Record</button>
             </footer>
         </form>
     </dialog>
@@ -343,11 +343,13 @@
 @endif
 
 @push('scripts')
-@if(auth()->user()->canManageMonitoring())<script src="/js/monitoring-offline.js?v=7"></script>@endif
+@if(auth()->user()->canManageMonitoring())<script src="/js/monitoring-offline.js?v=8"></script>@endif
 <script>
+@include('partials.animal-lookups')
+const rosterLookups = animalLookups();
 let monitoringAnimals = [], monitoringRoster = [], bcsOptions = [];
 let monitoringSubmitting = false;
-let monitoringAnimalsRequest = null;
+let monitoringAnimalsRequest = null, rosterPromise = null;
 let monitoringRosterLoaded = false;
 const monitoringDialog = document.getElementById('monitoring-modal');
 
@@ -432,7 +434,7 @@ const monitoringOffline = window.MonitoringOffline ? new MonitoringOffline({
 monitoringOffline?.start().catch(() => {});
 document.getElementById('monitoring-sync-now').addEventListener('click', () => monitoringOffline?.run(true));
 monitoringDialog.addEventListener('close', () => {
-    if (editingMonitoringDraft) {
+    if (editingMonitoringDraft || !monitoringAnimals.some(Boolean) || monitoringOffline?.locked) {
         monitoringAnimalsRequest?.abort();
         monitoringAnimalsRequest = null;
         monitoringAnimals = [];
@@ -459,6 +461,13 @@ const monitoringSpecs = {
   nature_of_exit: {label:'Nature of Exit'},
 };
 function renderMonitoringSync({online, locked, enabled, drafts, lastSync, syncing, preparing, message}) {
+    if (locked) {
+        rosterLookups.clear();
+        monitoringAnimalsRequest?.abort();
+        monitoringRoster = [];
+        monitoringRosterLoaded = false;
+        populateMonitoringFarmers();
+    }
     window.dispatchEvent(new CustomEvent('cbed-monitoring-connection', {detail: {online}}));
     document.getElementById('monitoring-sync-panel').hidden = online && !locked && !drafts.length;
     document.getElementById('monitoring-offline-strip').classList.toggle('hidden', online);
@@ -575,6 +584,7 @@ function populateMonitoringFarmers() {
     for (const animal of monitoringRoster) {
         if (animal.farmer_id) farmers.set(String(animal.farmer_id), animal.farmer_name || `Farmer #${animal.farmer_id}`);
     }
+    select.disabled = !monitoringRosterLoaded || !farmers.size;
     select.replaceChildren(new Option('Select a farmer', ''),
         ...[...farmers].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
 }
@@ -616,14 +626,14 @@ function renderMonitoringRows() {
     message.textContent = farmer.value
         ? `${farmerAnimals.length} live animal(s) for ${farmer.selectedOptions[0].textContent}.`
         : (monitoringRoster.some(animal => animal.farmer_id)
-            ? 'Select a farmer to view their live animals.'
+            ? `${monitoringRoster.filter(a => a.farmer_id).length} available animals. Select a farmer to view their animals.`
             : (monitoringRosterLoaded
-                ? 'No live animals are linked to a farmer in this cooperative.'
+                ? 'No eligible animals linked to a farmer in this cooperative.'
                 : (document.getElementById('monitoring-cooperative').value
                     ? ''
                     : 'Select a cooperative and farmer to view live animals.')));
     document.getElementById('monitoring-add-row').disabled = monitoringSubmitting || !available || pendingRow;
-    document.getElementById('monitoring-submit-button').disabled = monitoringSubmitting || !rows.length || rows.some(({row}) => !row.carabao_id);
+    document.getElementById('monitoring-submit-button').disabled = monitoringSubmitting || !monitoringRosterLoaded || !rows.length || rows.some(({row}) => !row.carabao_id);
     document.getElementById('monitoring-empty').classList.toggle('hidden', rows.length > 0);
 }
 
@@ -647,7 +657,7 @@ function renderMonitoringRow(row, index, position, selected) {
     return `<tr data-row="${index}" class="align-top">
         <td class="p-2"><span class="flex h-11 items-center tabular-nums text-slate-600">${position + 1}</span><input type="hidden" name="rows[${index}][availability_status]" value="available"></td>
         <td class="p-2">
-            <select id="monitoring-animal-${index}" name="rows[${index}][carabao_id]" required aria-label="Animal ID" onchange="selectMonitoringAnimal(${index}, this.value)" class="pf-input m-0">
+            <select id="monitoring-animal-${index}" ${monitoringRosterLoaded ? '' : 'disabled'} name="rows[${index}][carabao_id]" required aria-label="Animal ID" onchange="selectMonitoringAnimal(${index}, this.value)" class="pf-input m-0">
                 <option value="">Select Animal ID</option>${options}
             </select>
             <p class="mt-1 text-xs text-slate-600">${escapeMonitoring(row._farmerName)}</p>
@@ -713,9 +723,15 @@ function openMonitoringService(index, service) {
         reportDate: monitoringDialog.querySelector('[name="monitoring_date"]').value,
         bodyConditionScore: row._bcs,
         hasService: Boolean(row._services[service]),
+        calfDraftDate: row._services.calf_monitoring?.date_of_birth,
         data: row._services[service] || {},
         cachedMatings: monitoringOffline?.matingHistory(cooperative.selectedOptions[0]?.dataset.animalsUrl, row.carabao_id),
         lookupBulls: () => monitoringOffline?.lookup('bulls'),
+        rosterBulls: monitoringRoster.filter(animal => /^(male|m)$/i.test(String(animal.sex).trim()))
+            .map(animal => ({
+                bull_id: animal.animal_id || animal.registry_number,
+                bull_name: animal.animal_name || '',
+            })),
     };
     if (service === 'calf_monitoring') {
         context.otherCalfDrafts = monitoringAnimals.flatMap((animal, rowIndex) => {
@@ -753,13 +769,17 @@ for (const [eventName, service] of Object.entries({
     });
 }
 
-async function loadMonitoringRoster() {
-    monitoringAnimalsRequest?.abort();
+function loadMonitoringRoster() {
     const cooperative = document.getElementById('monitoring-cooperative');
     const url = cooperative.selectedOptions[0]?.dataset.animalsUrl;
-    const request = url ? new AbortController() : null;
+    if (url && monitoringAnimalsRequest?.url === url && monitoringAnimalsRequest.pending && !monitoringAnimalsRequest.signal.aborted) return rosterPromise;
+    monitoringAnimalsRequest?.abort();
+    const request = url ? Object.assign(new AbortController(), {url, pending: true}) : null;
     monitoringAnimalsRequest = request;
+    return rosterPromise = displayMonitoringRoster(url, request);
+}
 
+async function displayMonitoringRoster(url, request) {
     const loading = document.getElementById('monitoring-loading');
     const error = document.getElementById('monitoring-error');
     const retry = document.getElementById('monitoring-retry');
@@ -779,49 +799,35 @@ async function loadMonitoringRoster() {
     }
 
     try {
-        if (monitoringOffline?.enabled) {
-            const data = await monitoringOffline.roster(url, request.signal);
-            if (monitoringAnimalsRequest !== request) return;
-            monitoringRoster = data;
-            monitoringRosterLoaded = true;
-            populateMonitoringFarmers();
-            return;
-        }
-        const response = await fetch(url, {
-            headers: {Accept: 'application/json'},
-            cache: 'no-store',
-            signal: request.signal,
+        if (monitoringOffline?.locked) throw new Error('Sign in again to load animals.');
+        const data = await rosterLookups.get(url, request.signal, async () => {
+            if (monitoringOffline?.enabled) return monitoringOffline.roster(url, request.signal);
+            const response = await fetch(url + '?selection=1', {
+                headers: {Accept: 'application/json'}, cache: 'no-store', signal: request.signal,
+            });
+            if ([401, 419].includes(response.status) || response.redirected) throw new Error('Please sign in again.');
+            if (response.status === 403) throw new Error('You do not have permission to view these animals.');
+            if (response.status === 404) throw new Error('This cooperative is no longer available.');
+            if (!response.ok) throw new Error('Could not load cooperative animals.');
+            const rows = await response.json();
+            if (!Array.isArray(rows) || rows.some(a => !Number.isSafeInteger(a?.carabao_id))) throw new Error('Invalid animal list.');
+            return rows;
         });
-        if (monitoringAnimalsRequest !== request) return;
-        if (response.status === 401 || response.status === 419 || response.redirected) {
-            throw new Error('Your session may have expired. Reload the page and sign in again.');
-        }
-        if (response.status === 403) {
-            throw new Error('Your account does not have permission to view these animals.');
-        }
-        if (response.status === 404) {
-            throw new Error('This cooperative is no longer available. Reload the page and select a cooperative again.');
-        }
-        retry.classList.remove('hidden');
-        if (!response.ok) throw new Error(`Could not load cooperative animals (HTTP ${response.status}).`);
-        const data = await response.json().catch(() => null);
-        if (!Array.isArray(data) || data.some(animal => !Number.isSafeInteger(animal?.carabao_id))) {
-            throw new Error('The server returned an incomplete or invalid animal list.');
-        }
-        if (monitoringAnimalsRequest !== request) return;
+        if (monitoringAnimalsRequest !== request || monitoringOffline?.locked) return;
+        monitoringOffline?.prepareHistory(url, request.signal);
         monitoringRoster = data;
         monitoringRosterLoaded = true;
         populateMonitoringFarmers();
     } catch (exception) {
         if (monitoringAnimalsRequest !== request) return;
-        if (exception instanceof TypeError) retry.classList.remove('hidden');
+        retry.classList.remove('hidden');
         document.getElementById('monitoring-error-message').textContent = exception instanceof TypeError
             ? 'Could not connect to the server. Check your connection and try again.'
             : exception.message;
         error.classList.remove('hidden');
     } finally {
         if (monitoringAnimalsRequest === request) {
-            monitoringAnimalsRequest = null;
+            request.pending = false;
             loading.classList.add('hidden');
             renderMonitoringRows();
         }
@@ -845,7 +851,7 @@ monitoringForm.addEventListener('submit', async (event) => {
     }
 
     const error = document.getElementById('monitoring-error');
-    if (!monitoringAnimals.some(row => row?.carabao_id) || monitoringAnimals.some(row => row && !row.carabao_id)) {
+    if (!monitoringRosterLoaded || !monitoringAnimals.some(row => row?.carabao_id) || monitoringAnimals.some(row => row && !row.carabao_id)) {
         event.preventDefault();
         document.getElementById('monitoring-error-message').textContent = 'Select a live animal for each report row.';
         document.getElementById('monitoring-retry').classList.add('hidden');
@@ -884,6 +890,7 @@ monitoringForm.addEventListener('submit', async (event) => {
             farmer: document.getElementById('monitoring-farmer-filter').value,
             rows: monitoringRows().map(({row}) => row),
         }, editingMonitoringDraft);
+        rosterLookups.clear();
         monitoringAnimals = [];
         monitoringDialog.close();
         monitoringOffline.editing = null;

@@ -46,7 +46,7 @@ class MatingCalfReports
         });
     }
 
-    private static function positive(object $record): bool
+    public static function positive(object $record): bool
     {
         return in_array(strtolower(trim((string) $record->pregnancy_result)), ['+', 'p', 'positive', 'pregnant', 'yes'], true);
     }

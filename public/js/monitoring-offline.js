@@ -1,7 +1,7 @@
 (() => {
     const dbName = 'cbed-monitoring';
     const storeName = 'entries';
-    const shellCache = 'cbed-monitoring-v7';
+    const shellCache = 'cbed-monitoring-v8';
     const rosterMaxAge = 15 * 60 * 1000;
     const rosterVersion = 3;
     let database;
@@ -60,7 +60,13 @@
             this.submitting = new Set();
             this.enabled = Boolean(window.isSecureContext && window.indexedDB && window.crypto?.randomUUID);
             this.channel = this.enabled && window.BroadcastChannel ? new BroadcastChannel('cbed-monitoring-' + account) : null;
-            this.channel?.addEventListener('message', () => this.refresh().catch(() => {}));
+            this.channel?.addEventListener('message', event => {
+                if (event.data?.invalidated) {
+                    this.rosters.delete(event.data.invalidated);
+                    window.dispatchEvent(new Event('monitoring-reports-synced'));
+                }
+                this.refresh().catch(() => {});
+            });
         }
 
         async start() {
@@ -166,19 +172,50 @@
             if (this.locked) throw new Error('Sign in and reopen Monitoring to unlock this account.');
             const cacheKey = 'roster:' + url;
             const cached = this.enabled ? await entry(this.account, cacheKey) : null;
+            signal.throwIfAborted();
+            if (this.locked) throw new Error('Sign in again to load animals.');
             if (!navigator.onLine && cached) return this.useRoster(url, cached);
             try {
-                const roster = await this.request(url + '?offline=1', {signal});
-                if (!Array.isArray(roster.animals) || this.locked) throw new Error('Invalid or unavailable cooperative roster.');
-                const saved = {...roster, version: rosterVersion, savedAt: Date.now()};
-                if (this.enabled) await entry(this.account, cacheKey, () => saved);
-                return this.useRoster(url, saved);
+                const animals = await this.request(url + '?offline=1&selection=1', {signal});
+                if (!Array.isArray(animals) || animals.some(a => !Number.isSafeInteger(a?.carabao_id)) || this.locked) {
+                    throw Object.assign(new Error('Invalid or unavailable cooperative roster.'), {status: 502});
+                }
+                signal.throwIfAborted();
+                const saved = {animals, matings: cached?.matings, version: rosterVersion, savedAt: Date.now(), needsHistory: true};
+                this.useRoster(url, saved);
+                return animals;
             } catch (error) {
                 if (this.authError(error)) await this.lock();
                 if (!signal?.aborted && !this.locked && !error.status && cached) return this.useRoster(url, cached);
                 if (!error.status && !cached && !signal?.aborted) throw new Error('This cooperative is not yet available offline. Open Monitoring while connected to prepare its roster.');
                 throw error;
             }
+        }
+
+        prepareHistory(url, signal) {
+            const saved = this.rosters.get(url);
+            if (!saved?.needsHistory || this.locked || !navigator.onLine) return;
+            this.saveRoster(url, saved, signal).catch(error => {
+                if (this.authError(error)) this.lock().catch(() => {});
+                else if (!signal.aborted) {
+                    this.message = 'Offline data is incomplete. Reopen this cooperative while online.';
+                    this.refresh().catch(() => {});
+                }
+            });
+        }
+
+        async saveRoster(url, saved, signal) {
+            const current = () => !signal.aborted && !this.locked && this.rosters.get(url) === saved;
+            const persist = () => entry(this.account, 'roster:' + url, previous => current() ? saved : previous);
+            await persist();
+            if (!current()) return;
+            if (saved.animals.some(a => /^(female|f)$/i.test(String(a.sex).trim()))) {
+                const history = await this.request(url + '?offline=1&history_only=1', {signal});
+                if (!current()) return;
+                saved.matings = history.matings;
+            } else saved.matings = {};
+            saved.needsHistory = false;
+            await persist();
         }
 
         useRoster(url, roster) {
@@ -195,33 +232,15 @@
             return this.context?.[key] ?? (this.enabled ? (await entry(this.account, 'context'))?.[key] : null);
         }
 
-        async prepare(context, force) {
+        async prepare(force) {
             if (this.preparing || (!force && this.preparedAt && Date.now() - this.preparedAt < rosterMaxAge)) return;
             this.preparing = true;
             await this.refresh();
             try {
                 const registration = await this.registration;
                 if (!this.locked) registration?.active?.postMessage({type: 'prepare-monitoring', account: this.account});
-                const jobs = context.cooperatives.slice();
-                let failed = false;
-                await Promise.all(Array.from({length: 3}, async () => {
-                    while (jobs.length && !this.locked && navigator.onLine) {
-                        const cooperative = jobs.shift();
-                        const url = '/monitoring/cooperatives/' + cooperative.id + '/animals';
-                        const cached = await entry(this.account, 'roster:' + url);
-                        if (!force && cached?.version === rosterVersion && Date.now() - cached.savedAt < rosterMaxAge) continue;
-                        try {
-                            await this.roster(url);
-                        } catch (error) {
-                            failed = true;
-                            if (this.authError(error)) {
-                                this.message = 'Sign in again to update offline data.';
-                                jobs.length = 0;
-                            }
-                        }
-                    }
-                }));
-                if (!failed && !jobs.length) this.preparedAt = Date.now();
+                // Only cache rosters explicitly opened by this account.
+                this.preparedAt = Date.now();
             } finally {
                 this.preparing = false;
                 await this.refresh();
@@ -278,6 +297,10 @@
                         await entry(this.account, 'pending:' + draft.id, current =>
                             current?.revision === draft.revision ? undefined : current);
                         await entry(this.account, 'lastSync', () => Date.now());
+                        const url = '/monitoring/cooperatives/' + draft.payload.cooperative_id + '/animals';
+                        this.rosters.delete(url);
+                        await entry(this.account, 'roster:' + url, () => undefined);
+                        this.channel?.postMessage({invalidated: url});
                         synced++;
                     } catch (error) {
                         if (![404, 409, 422].includes(error.status)) throw error;
@@ -294,7 +317,7 @@
                     window.dispatchEvent(new Event('monitoring-reports-synced'));
                 }
                 else if (manual) this.message = 'Sync checked. Review any pending reports shown below.';
-                this.prepare(context, Boolean(synced) || manual).catch(() => {});
+                this.prepare(Boolean(synced) || manual).catch(() => {});
             } catch (error) {
                 if (this.authError(error)) {
                     this.message = 'Sign in again to sync. Pending reports are stored on this device.';

@@ -1,6 +1,6 @@
-const CACHE = 'cbed-monitoring-v7';
+const CACHE = 'cbed-monitoring-v8';
 const SHELL = '/monitoring/offline-shell';
-const CLIENT_SCRIPT = '/js/monitoring-offline.js?v=7';
+const CLIENT_SCRIPT = '/js/monitoring-offline.js?v=8';
 const CORE_ASSETS = [
     CLIENT_SCRIPT, '/css/cbed-typography.css?v=1',
     '/css/dashboard.css', '/css/private-farmers.css', '/css/breeding-directory.css', '/css/monitoring.css',

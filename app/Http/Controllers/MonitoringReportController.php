@@ -16,6 +16,7 @@ use App\Support\CooperativeReportingCounts;
 use App\Support\HealthWorksheetMapping;
 use App\Support\InventoryBolusApplication;
 use App\Support\MatingCalfReports;
+use App\Support\MatingSave;
 use App\Support\OverdueCalfNotifications;
 use App\Support\TablePagination;
 use App\Support\TransactionActivity;
@@ -107,8 +108,9 @@ class MonitoringReportController extends Controller
     {
         $diagnoses = DB::table('monitoring_report_details as detail')
             ->join('monitoring_reports as report', 'report.id', '=', 'detail.monitoring_report_id')
+            ->join('carabaos as dam', 'dam.id', '=', 'detail.carabao_id')
             ->whereLike('detail.monitoring_data', '%"pd_only"%')
-            ->get(['detail.id', 'detail.monitoring_specification', 'detail.monitoring_data', 'detail.registry_number',
+            ->get(['detail.id', 'detail.carabao_id', 'dam.farmer_id', 'dam.animal_id', 'detail.monitoring_specification', 'detail.monitoring_data', 'detail.registry_number',
                 'detail.animal_database_id', 'detail.farmer_name', 'report.cooperative_id', 'report.cooperative_name', 'report.report_date'])
             ->map(function ($detail) {
                 $data = json_decode((string) $detail->monitoring_data, true) ?: [];
@@ -121,7 +123,11 @@ class MonitoringReportController extends Controller
 
                 return [
                     'id' => 'pd-' . $detail->id,
+                    'carabao_id' => (string) $detail->carabao_id,
+                    'farmer_id' => (string) $detail->farmer_id,
+                    'animal_registry_id' => $detail->animal_id,
                     'pd_only' => true,
+                    'semen_id' => $diagnosis['semen_id'] ?? 'Unknown',
                     'mating_type' => $diagnosis['method'] ?? null,
                     'heat_status' => $diagnosis['estrus_type'] ?? null,
                     'cooperative_id' => $detail->cooperative_id,
@@ -141,6 +147,7 @@ class MonitoringReportController extends Controller
                 ];
             })->filter()->sortByDesc('monitoring_date')->values();
 
+        $diagnoses = $this->annotateDiagnoses($diagnoses);
         return view('mating', compact('diagnoses'));
     }
 
@@ -177,19 +184,38 @@ class MonitoringReportController extends Controller
             abort_unless($request->user()->canManageMonitoring(), 403);
             abort_unless($request->header('X-CBED-Monitoring-Account') === (string) $request->user()->id, 403);
         }
-        abort_unless(DB::table('cooperatives')->where('id', $cooperative)->exists(), 404);
+        $selection = $request->boolean('selection');
+        $metadata = DB::table('cooperatives')->where('id', $cooperative)->select('id');
+        // Inspect optional legacy columns in the same round trip as the existence check.
+        if (DB::getDriverName() === 'pgsql') {
+            foreach (['nature_of_exit' => 'carabaos', 'present_calving_date' => 'fhpr_records', 'dry_off_date' => 'fhpr_records'] as $column => $table) {
+                $metadata->selectRaw("EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(?) AND attname = ? AND NOT attisdropped) AS $column", [$table, $column]);
+            }
+        }
+        $columns = $metadata->first();
+        abort_unless($columns, 404);
+        $query = $this->eligibleAnimals($cooperative, $columns->nature_of_exit ?? null);
+        if ($offline && $request->boolean('history_only')) {
+            return $this->offlineHistories($cooperative, $query->get(['animal.id as carabao_id', 'animal.animal_id', 'animal.registry_number', 'animal.sex']), collect());
+        }
 
-        $animals = $this->eligibleAnimals($cooperative)
+        $asOf = now()->toDateString();
+        $calves = DB::table('calves')->whereColumn('dam_id', 'animal.id')->whereDate('birth_date', '<=', $asOf)
+            ->where(fn ($q) => $q->whereNull('birth_outcome')->orWhere('birth_outcome', '<>', 'Abortion'));
+        $matings = DB::table('mating_records')->whereColumn('carabao_id', 'animal.id');
+        $checks = (clone $matings)->whereIn('pregnancy_result', ['Positive', 'Negative', 'Pregnant', 'Not Pregnant'])
+            ->whereDate('pregnancy_check_date', '<=', $asOf)->orderByDesc('pregnancy_check_date')->orderByDesc('id')->limit(1);
+        $query
             ->orderBy('animal.registry_number')
             ->orderBy('animal.bolus_id')
             ->orderBy('animal.id')
             ->select([
                 'animal.id as carabao_id', 'animal.animal_id', 'animal.bolus_id', 'animal.registry_number',
                 'animal.tag_number', 'animal.animal_name', 'animal.sex', 'animal.birth_date', 'animal.breed',
-                'animal.classification', 'animal.reproductive_status', 'animal.lactation_status',
-                'animal.status as inventory_status', 'animal.cooperative_id', 'animal.farmer_id',
+                'animal.classification',
+                'animal.farmer_id',
                 'animal.province', 'animal.municipality', 'animal.barangay', 'animal.entrustment', 'animal.ownership_status',
-                'farmer.cooperative_id as farmer_cooperative_id', 'farmer.first_name', 'farmer.middle_name', 'farmer.last_name',
+                'farmer.first_name', 'farmer.middle_name', 'farmer.last_name',
             ])
             ->addSelect(['existing_mating_record' => DB::table('mating_records')
                 ->select('mating_records.id')
@@ -201,60 +227,35 @@ class MonitoringReportController extends Controller
                             ->whereColumn('mating_records.registry_number', 'animal.registry_number')
                             ->orWhereColumn('mating_records.registry_number', 'animal.animal_id'))))
                 ->limit(1)])
-            ->get();
-
-        $ids = $animals->pluck('carabao_id')->map(fn ($id) => (int) $id)->all();
-        $asOf = now()->toDateString();
-        $latestBcs = DB::table('bcs_records')->whereIn('carabao_id', $ids)->whereNotNull('body_condition_score')
-            ->orderByDesc('record_date')->orderByDesc('id')->get(['carabao_id', 'record_date', 'body_condition_score'])->unique('carabao_id')->keyBy('carabao_id');
-        $lastCalving = [];
-        foreach (DB::table('calves')->whereIn('dam_id', $ids)->whereDate('birth_date', '<=', $asOf)
-            ->where(fn ($query) => $query->whereNull('birth_outcome')->orWhere('birth_outcome', '<>', 'Abortion'))
-            ->orderByDesc('birth_date')->get(['dam_id', 'birth_date']) as $calf) {
-            $lastCalving[(int) $calf->dam_id] ??= $calf->birth_date;
-        }
-        foreach (DB::table('mating_records')->whereIn('carabao_id', $ids)->whereNotNull('actual_calving_date')
-            ->whereDate('actual_calving_date', '<=', $asOf)->get(['carabao_id', 'actual_calving_date']) as $record) {
-            $key = (int) $record->carabao_id;
-            if (! isset($lastCalving[$key]) || $record->actual_calving_date > $lastCalving[$key]) $lastCalving[$key] = $record->actual_calving_date;
-        }
-        if (Schema::hasTable('fhpr_records') && Schema::hasColumn('fhpr_records', 'present_calving_date')) {
-            foreach (DB::table('fhpr_records')->whereIn('carabao_id', $ids)->whereNotNull('present_calving_date')
-                ->whereDate('present_calving_date', '<=', $asOf)->get(['carabao_id', 'present_calving_date']) as $record) {
-                $key = (int) $record->carabao_id;
-                if (! isset($lastCalving[$key]) || $record->present_calving_date > $lastCalving[$key]) $lastCalving[$key] = $record->present_calving_date;
+            ->selectSub($calves->selectRaw('MAX(birth_date)'), 'calf_date')
+            ->selectSub($matings->whereDate('actual_calving_date', '<=', $asOf)->selectRaw('MAX(actual_calving_date)'), 'mating_calving')
+            ->selectSub(DB::table('mtd_records')->whereColumn('carabao_id', 'animal.id')->whereDate('dryoff_date', '<=', $asOf)->selectRaw('MAX(dryoff_date)'), 'mtd_dry')
+            ->selectSub((clone $checks)->select('pregnancy_check_date'), 'check_date')
+            ->selectSub($checks->select('pregnancy_result'), 'check_result');
+        foreach (['present_calving_date', 'dry_off_date'] as $column) {
+            if ($columns->$column ?? Schema::hasColumn('fhpr_records', $column)) {
+                $query->selectSub(DB::table('fhpr_records')->whereColumn('carabao_id', 'animal.id')
+                    ->whereDate($column, '<=', $asOf)->selectRaw("MAX($column)"), $column);
             }
         }
-        $dryOffDates = DB::table('mtd_records')->whereIn('carabao_id', $ids)->whereNotNull('dryoff_date')->whereDate('dryoff_date', '<=', $asOf)
-            ->selectRaw('carabao_id, MAX(dryoff_date) as dry_off_date')->groupBy('carabao_id')->pluck('dry_off_date', 'carabao_id');
-        if (Schema::hasTable('fhpr_records') && Schema::hasColumn('fhpr_records', 'dry_off_date')) {
-            foreach (DB::table('fhpr_records')->whereIn('carabao_id', $ids)->whereNotNull('dry_off_date')->whereDate('dry_off_date', '<=', $asOf)
-                ->selectRaw('carabao_id, MAX(dry_off_date) as dry_off_date')->groupBy('carabao_id')->get() as $record) {
-                $key = (int) $record->carabao_id;
-                if (! isset($dryOffDates[$key]) || $record->dry_off_date > $dryOffDates[$key]) $dryOffDates[$key] = $record->dry_off_date;
-            }
+        if (!$selection) {
+            $bcs = DB::table('bcs_records')->whereColumn('carabao_id', 'animal.id')->whereNotNull('body_condition_score')
+                ->orderByDesc('record_date')->orderByDesc('id')->limit(1);
+            $query->addSelect(['animal.lactation_status', 'animal.status as inventory_status'])
+                ->selectSub((clone $bcs)->select('body_condition_score'), 'latest_bcs')
+                ->selectSub($bcs->select('record_date'), 'bcs_date');
         }
-        $pregnancyChecks = [];
-        foreach (DB::table('mating_records')->whereIn('carabao_id', $ids)->whereNotNull('pregnancy_check_date')
-            ->whereIn('pregnancy_result', ['Positive', 'Negative', 'Pregnant', 'Not Pregnant'])
-            ->whereDate('pregnancy_check_date', '<=', $asOf)->orderBy('pregnancy_check_date')->orderBy('id')
-            ->get(['carabao_id', 'pregnancy_check_date', 'pregnancy_result']) as $record) {
-            $pregnancyChecks[(int) $record->carabao_id] = $record;
-        }
-
-        $roster = $animals->map(function ($animal) use ($latestBcs, $lastCalving, $dryOffDates, $pregnancyChecks, $asOf) {
-            $id = (int) $animal->carabao_id;
-            $pregnancyCheck = $pregnancyChecks[$id] ?? null;
+        $animals = $query->get();
+        $roster = $animals->map(function ($animal) use ($asOf, $selection) {
             $classification = AnimalClassification::classify([
                 'sex' => $animal->sex, 'birth_date' => $animal->birth_date,
                 'inventory_classification' => $animal->classification,
-                'last_calving_date' => $lastCalving[$id] ?? null,
-                'dry_off_date' => $dryOffDates[$id] ?? null,
-                'pregnancy_result' => $pregnancyCheck?->pregnancy_result,
-                'pregnancy_date' => $pregnancyCheck?->pregnancy_check_date,
+                'last_calving_date' => max($animal->calf_date, $animal->mating_calving, $animal->present_calving_date ?? null),
+                'dry_off_date' => max($animal->mtd_dry, $animal->dry_off_date ?? null),
+                'pregnancy_result' => $animal->check_result,
+                'pregnancy_date' => $animal->check_date,
                 'as_of' => $asOf, 'dryoff_review_dim' => config('cbed.dry_off_review_dim', 280),
             ]);
-            $bcs = $latestBcs->get($id);
             return [
                 'carabao_id' => (int) $animal->carabao_id,
                 'animal_id' => $animal->animal_id,
@@ -268,14 +269,18 @@ class MonitoringReportController extends Controller
                 'breed' => $animal->breed,
                 'classification' => $classification['classification'],
                 'last_calving_date' => $classification['last_calving_date'],
-                'days_in_milk' => $classification['dim'],
-                'dry_off_date' => $classification['dry_off_date'],
-                'dry_off_review' => $classification['dry_off_review'],
+                ...($selection ? [] : [
+                    'days_in_milk' => $classification['dim'],
+                    'dry_off_date' => $classification['dry_off_date'],
+                    'dry_off_review' => $classification['dry_off_review'],
+                ]),
                 'pregnancy_status' => $classification['pregnancy'],
-                'latest_bcs' => $bcs?->body_condition_score,
-                'bcs_date' => $bcs?->record_date,
-                'lactation_status' => $animal->lactation_status,
-                'inventory_status' => $animal->inventory_status,
+                ...($selection ? [] : [
+                    'latest_bcs' => $animal->latest_bcs,
+                    'bcs_date' => $animal->bcs_date,
+                    'lactation_status' => $animal->lactation_status,
+                    'inventory_status' => $animal->inventory_status,
+                ]),
                 'farmer_id' => $animal->farmer_id,
                 'farmer_name' => trim(implode(' ', array_filter([$animal->first_name, $animal->middle_name, $animal->last_name]))),
                 'province' => $animal->province, 'municipality' => $animal->municipality, 'barangay' => $animal->barangay,
@@ -283,10 +288,15 @@ class MonitoringReportController extends Controller
             ];
         })->values();
 
-        if (! $offline) {
+        if (!$offline || $selection) {
             return response()->json($roster, 200, ['Cache-Control' => 'no-store, private'], JSON_INVALID_UTF8_SUBSTITUTE);
         }
 
+        return $this->offlineHistories($cooperative, $animals, $roster);
+    }
+
+    private function offlineHistories(int $cooperative, $animals, $roster)
+    {
         $dams = $animals->filter(fn ($animal) => in_array(strtolower(trim((string) $animal->sex)), ['female', 'f'], true));
         $identifiers = $dams->flatMap(fn ($animal) => [$animal->animal_id, $animal->registry_number])->filter()->unique()->values();
         $records = $this->matingHistoryQuery()
@@ -363,7 +373,7 @@ class MonitoringReportController extends Controller
     {
         $source = json_decode((string) $record->source_data, true) ?: [];
         $fields = $source['mating_api_fields'] ?? $source['monitoring_fields'] ?? [];
-        $record->pregnancy_months = $source['pregnancy_months'] ?? $fields['pregnancy_months'] ?? null;
+        $record->pregnancy_months = $fields['pregnancy_months'] ?? $source['pregnancy_months'] ?? \App\Support\MatingWorksheetMapping::pregnancyMonthsFromSource($source);
         $record->pd_technician = $source['pd_technician'] ?? $fields['pd_technician'] ?? $source['confirmed by_18'] ?? null;
         $record->estrus_type = $fields['estrus_type'] ?? $source['estrus_type'] ?? $source['type of estrus_7'] ?? null;
         $record->semen_used = $fields['semen_used'] ?? $fields['straws_used'] ?? $source['semen_used'] ?? null;
@@ -375,7 +385,7 @@ class MonitoringReportController extends Controller
 
     private function standalonePregnancyChecks(int $cooperative, array $animalIds)
     {
-        return DB::table('monitoring_report_details as detail')
+        $checks = DB::table('monitoring_report_details as detail')
             ->join('monitoring_reports as report', 'report.id', '=', 'detail.monitoring_report_id')
             ->where('report.cooperative_id', $cooperative)
             ->whereIn('detail.carabao_id', $animalIds)
@@ -393,16 +403,35 @@ class MonitoringReportController extends Controller
                     'id' => 'pd-'.$detail->id,
                     'carabao_id' => $detail->carabao_id,
                     'pd_only' => true,
+                    'semen_id' => $diagnosis['semen_id'] ?? 'Unknown',
                     'mating_type' => $diagnosis['method'] ?? null,
                     'pregnancy_result' => $diagnosis['pregnancy_status'] ?? null,
                     'pregnancy_check_date' => $diagnosis['pd_date'],
                     'pregnancy_months' => $diagnosis['pregnancy_months'] ?? null,
                     'pd_technician' => $diagnosis['pd_technician'] ?? null,
                 ];
-            })->filter()->groupBy('carabao_id');
+            })->filter();
+        return $this->annotateDiagnoses($checks)->groupBy('carabao_id');
     }
 
-    private function eligibleAnimals(int $cooperativeId): \Illuminate\Database\Query\Builder
+    private function annotateDiagnoses($checks)
+    {
+        if ($checks->isEmpty()) return $checks;
+        $dams = DB::table('carabaos')->whereIn('id', $checks->pluck('carabao_id'))->get(['id as carabao_id', 'animal_id', 'registry_number'])->keyBy('carabao_id');
+        $records = $checks->map(fn ($row) => (object) [
+            'id' => $row['id'], 'carabao_id' => $row['carabao_id'], 'mating_date' => null,
+            'registry_number' => $dams->get($row['carabao_id'])->registry_number ?? null,
+            'pregnancy_check_date' => $row['pd_date'] ?? $row['pregnancy_check_date'],
+            'pregnancy_result' => $row['pd_result'] ?? $row['pregnancy_result'],
+        ]);
+        $this->annotateMonitoringCalfDrop($records, $dams);
+        return $checks->map(fn ($row, $key) => $row + [
+            'calf_drop_reported' => $records[$key]->calf_drop_reported,
+            'calf_drop_report_date' => $records[$key]->calf_drop_report_date,
+        ]);
+    }
+
+    private function eligibleAnimals(int $cooperativeId, ?bool $hasExit = null): \Illuminate\Database\Query\Builder
     {
         $exitPattern = 'out|dead|deceas|culled|sold|transfer|dispos|exit';
         $animals = DB::table('carabaos as animal')
@@ -415,7 +444,7 @@ class MonitoringReportController extends Controller
                 ->whereColumn('nature_of_exits.carabao_id', 'animal.id')
                 ->whereRaw("LOWER(COALESCE(nature_of_exits.nature_of_exit, '')) ".(DB::getDriverName() === 'pgsql' ? '~' : 'REGEXP').' ?', [$exitPattern]));
 
-        if (Schema::hasColumn('carabaos', 'nature_of_exit')) {
+        if ($hasExit ?? Schema::hasColumn('carabaos', 'nature_of_exit')) {
             $animals->whereRaw("LOWER(COALESCE(animal.nature_of_exit, '')) ".(DB::getDriverName() === 'pgsql' ? '!~' : 'NOT REGEXP').' ?', [$exitPattern]);
         }
 
@@ -675,6 +704,12 @@ class MonitoringReportController extends Controller
     private function validateSpecification(?string $specification, array $data, int $index): void
     {
         if (! $specification) return;
+        if ($specification === 'breeding' && isset($data['months_record_id'])) {
+            abort_if(array_diff_key($data, array_flip(['months_record_id', 'pregnancy_months'])), 422, MatingSave::MESSAGE);
+            validator($data, ['months_record_id' => ['required', 'regex:/^(pd-)?[0-9]+$/'],
+                'pregnancy_months' => 'required|integer|between:1,11'])->validate();
+            return;
+        }
         $rules = match ($specification) {
             'nature_of_exit' => AnimalExitRecord::rules(),
             'calf_monitoring' => [
@@ -692,6 +727,7 @@ class MonitoringReportController extends Controller
             ],
             'breeding' => [
                 'pd_only' => ['nullable', 'boolean'],
+                'semen_id' => ['nullable', 'string', 'max:255'],
                 'existing_mating_id' => ['nullable', 'integer', 'min:1'],
                 'mating_form' => ['nullable', 'boolean'], 'bull_name' => ['nullable', 'string', 'max:255'],
                 'pd_technician' => ['nullable', 'string', 'max:255'], 'actual_calving' => ['nullable', 'date'],
@@ -843,10 +879,30 @@ class MonitoringReportController extends Controller
             $services = $availability === 'available' ? ($row['monitoring_services'] ?? []) : [];
             $previousDetails = json_decode((string) ($existing->monitoring_data ?? ''), true) ?: [];
             $additional = $previousDetails['_additional_services'] ?? [];
+            // Process a calf before breeding even when an offline draft lists breeding first.
+            if (!$updating && isset($services['calf_monitoring'], $services['breeding'])) {
+                $services = ['calf_monitoring' => $services['calf_monitoring']] + $services;
+            }
             if ($services !== []) {
                 $specification = array_key_first($services);
                 $details = $services[$specification];
                 unset($services[$specification]);
+            }
+            $breeding = $specification === 'breeding' ? $details : ($services['breeding'] ?? []);
+            // A standalone diagnosis lives in this detail. Check it before replacing the JSON.
+            $priorBreeding = ($existing->monitoring_specification ?? null) === 'breeding'
+                ? $previousDetails : ($additional['breeding']['data'] ?? []);
+            if (!empty($priorBreeding['pd_only'])) {
+                if (($breeding['months_record_id'] ?? null) === 'pd-'.$existing->id) {
+                    MatingSave::updateMonths($animal, $cooperativeId, $breeding);
+                    $priorBreeding['pregnancy_months'] = (int) $breeding['pregnancy_months'];
+                    if ($specification === 'breeding') $details = $priorBreeding;
+                    else $services['breeding'] = $priorBreeding;
+                } elseif ($breeding !== $priorBreeding) {
+                    MatingSave::assertOpen($animal, $cooperativeId);
+                }
+            } elseif (!empty($breeding['pd_only'])) {
+                MatingSave::assertOpen($animal, $cooperativeId);
             }
             $hasBcsInput = array_key_exists('body_condition_score', $row);
             $bodyConditionScore = $availability === 'unavailable'
@@ -1162,13 +1218,34 @@ class MonitoringReportController extends Controller
         }
 
         if ($specification === 'breeding') {
+            if (isset($data['months_record_id'])) {
+                $id = MatingSave::updateMonths($animal, $animal->cooperative_id ?: $animal->farmer_cooperative_id, $data);
+                return ['destination_module' => $module, 'destination_record_id' => is_numeric($id) ? (int) $id : null,
+                    'destination_inventory_id' => null, 'monitoring_status' => 'completed'];
+            }
             if ($data['pd_only'] ?? false) {
+                $semenId = trim($data['semen_id'] ?? '');
+                $data['semen_id'] = $semenId === '' ? 'Unknown' : $semenId;
                 return ['destination_module' => $module, 'destination_record_id' => null, 'destination_inventory_id' => null, 'monitoring_status' => 'completed'];
             }
             $breedingDate = $data['breeding_date'] ?? null;
             $method = $data['method'] ?? null;
             if (! $breedingDate || ! $method) return $pending;
             $bull = ! empty($data['semen_bull_id']) ? DB::table('semen_bulls')->where('id', $data['semen_bull_id'])->first() : null;
+            $existingId = $detail->destination_module === $module ? $detail->destination_record_id : null;
+            $requestedId = $data['existing_mating_id'] ?? null;
+            if ($requestedId) {
+                abort_if($existingId && (int) $existingId !== (int) $requestedId, 422, 'This monitoring service already links to another mating record.');
+                $existingId = $requestedId;
+            }
+            $reportCooperativeId = $existingId ? DB::table('monitoring_reports')->where('id', $reportId)->value('cooperative_id') : null;
+            $bullCode = $bull?->bull_id ?: ($data['bull_id'] ?? null);
+            $existing = MatingSave::target($animal, $reportCooperativeId ?? $animal->cooperative_id ?? $animal->farmer_cooperative_id,
+                $existingId, $breedingDate, $method, $bullCode, $bull?->id);
+            if ($existingId && !$existing) {
+                MatingSave::resetDiagnosis($data);
+                $sourceData['monitoring_fields'] = $data;
+            }
             $recordDate = $data['record_date'] ?? $monitoringDate;
             $sourceData['record_date'] = $recordDate;
             $sourceData['monitoring_date'] = $recordDate;
@@ -1178,7 +1255,7 @@ class MonitoringReportController extends Controller
             $recordFields = [
                 'carabao_id' => $animal->id, 'cooperative_id' => $animal->cooperative_id ?: $animal->farmer_cooperative_id,
                 'registry_number' => $animal->registry_number, 'mating_date' => $breedingDate,
-                'mating_type' => $method === 'AI' ? 'AI' : 'NM', 'bull_id' => $bull?->bull_id ?: ($data['bull_id'] ?? null),
+                'mating_type' => $method === 'AI' ? 'AI' : 'NM', 'bull_id' => $bullCode,
                 'semen_bull_id' => $bull?->id, 'technician' => $method === 'AI' || ($data['mating_form'] ?? false) ? ($data['technician'] ?? null) : null,
                 'pregnancy_check_date' => $data['pd_date'] ?? null,
                 'pregnancy_result' => match ($data['pregnancy_status'] ?? null) {'Pregnant' => 'Positive', 'Not Pregnant' => 'Negative', 'Inconclusive' => 'Inconclusive', 'Under Observation' => 'Under Observation', default => ($data['mating_form'] ?? false) ? 'Pending' : null},
@@ -1188,20 +1265,6 @@ class MonitoringReportController extends Controller
                 'updated_at' => now(),
             ];
             if ($data['mating_form'] ?? false) $recordFields['actual_calving_date'] = $data['actual_calving'] ?? null;
-            $existingId = $detail->destination_module === $module ? $detail->destination_record_id : null;
-            $requestedId = $data['existing_mating_id'] ?? null;
-            if ($requestedId) {
-                abort_if($existingId && (int) $existingId !== (int) $requestedId, 422, 'This monitoring service already links to another mating record.');
-                $existingId = $requestedId;
-            }
-            $reportCooperativeId = $existingId ? DB::table('monitoring_reports')->where('id', $reportId)->value('cooperative_id') : null;
-            $existing = $existingId ? DB::table('mating_records')->where('id', $existingId)
-                ->where(fn ($query) => $query->where('carabao_id', $animal->id)
-                    ->orWhere(fn ($legacy) => $legacy->whereNull('carabao_id')
-                        ->where('cooperative_id', $reportCooperativeId)
-                        ->whereIn('registry_number', array_filter([$animal->registry_number, $animal->animal_id]))))
-                ->lockForUpdate()->first() : null;
-            abort_if($requestedId && ! $existing, 422, 'The selected mating record no longer belongs to this animal.');
             if ($existing) {
                 $previousSource = json_decode((string) $existing->source_data, true) ?: [];
                 $recordFields['source_data'] = json_encode(array_replace($previousSource, json_decode($recordFields['source_data'], true)), JSON_UNESCAPED_UNICODE);

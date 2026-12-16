@@ -170,7 +170,7 @@
                                 <span x-show="r.mating_type" class="breeding-badge" x-text="matingType(r)"></span>
                                 <span x-show="r.pd_only && !r.mating_type">PD only</span>
                             </td>
-                            <td class="td" x-text="r.bull_id||'—'"></td>
+                            <td class="td" x-text="r.pd_only ? (r.semen_id || 'Unknown') : (r.bull_id || '—')"></td>
                             <td class="td" x-text="r.bull_name||'—'"></td>
                             <td class="td" x-text="r.mating_type==='AI'?(r.straws||'—'):'—'"></td>
                             <td class="td" x-text="r.mating_type==='AI'?(r.heat_status||'—'):'—'"></td>
@@ -195,17 +195,17 @@
                             <td class="td mating-actual-calving">
                                 <div class="whitespace-nowrap" x-text="displayDate(r.actual_calving)"></div>
                                 <span x-show="isUnreportedCalf(r)" class="breeding-badge is-pending mt-1">Calf drop not reported</span>
-                                <span x-show="r.pregnancy_followup_complete" class="breeding-badge is-good mt-1">Calf drop reported</span>
+                                <span x-show="r.calf_drop_reported" class="breeding-badge is-good mt-1">Calf drop reported</span>
                             </td>
                             <td class="td mating-actions-cell">
-                                <div x-show="!r.pd_only" class="farmer-row-actions">
+                                <div x-show="!r.pd_only || (r.pd_result==='Positive' && !r.calf_drop_reported)" class="farmer-row-actions">
                                     <label class="farmer-row-action-select">
                                         <span class="sr-only" x-text="'Action for ' + r.animal_id"></span>
                                         <select class="dash-button" @change="const action=$event.target.value; $event.target.value=''; if(action==='view') view(r); else if(action==='edit') edit(r); else if(action==='delete') confirmDelete(r)">
                                             <option value="" disabled selected>Choose action</option>
                                             <option value="view">View details</option>
                                             @if(auth()->user()->isAdmin())
-                                                <option value="edit">Edit record</option><option value="delete">Delete record</option>
+                                                <option value="edit" x-text="r.calf_drop_reported ? 'New mating' : 'Edit record'"></option><option :disabled="r.pd_only || (r.pd_result==='Positive' && !r.calf_drop_reported)" value="delete">Delete record</option>
                                             @endif
                                         </select>
                                         <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
@@ -254,9 +254,13 @@
                     </div>
                     <div x-show="!editingId" class="min-w-0">
                         <span id="mating-lookup-label" class="form-label">Database Lookup Status</span>
-                        <div role="status" aria-labelledby="mating-lookup-label" class="flex h-11 items-center rounded-lg border border-slate-300 bg-white px-3">
-                            <p class="text-sm" :class="lookupReady?'text-emerald-700':'text-amber-700'"
-                                x-text="lookupReady?'Database lookup lists loaded':'Select a cooperative to load farmers'"></p>
+                        <div role="status" aria-labelledby="mating-lookup-label">
+                            <div x-show="lookupLoading">@include('partials.animal-loading')</div>
+                            <p x-show="lookupError" class="text-sm text-rose-800"><span x-text="lookupError"></span>
+                                <button type="button" class="underline" @click="cooperativeChanged()">Retry</button>
+                            </p>
+                            <p x-show="!lookupLoading && !lookupError" class="py-2 text-sm text-slate-700"
+                                x-text="lookupReady ? (farmers.length ? farmers.length + ' farmers available' : 'No farmers found.') : 'Select a cooperative to load farmers'"></p>
                         </div>
                     </div>
                     <div x-show="!editingId" class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-2 text-xs text-slate-600 md:col-span-2">
@@ -313,21 +317,16 @@
                                     </td>
 
                                     <td class="min-w-48 p-2">
-                                        <select x-show="animalsForFarmer(r).length" x-model="r.carabao_id" @change="animalChanged(r)" class="form-input">
-                                            <option value="">Select female animal</option>
-                                            <template x-for="a in animalsForFarmer(r)" :key="a.id">
-                                                <option :value="a.id" x-text="a.label"></option>
-                                            </template>
-                                        </select>
-                                        <input x-show="!animalsForFarmer(r).length" x-model.trim="r.animal_id" class="form-input" placeholder="Registry Number">
+                                        @include('partials.mating-animal-picker')
+                                        <p x-show="r.months_record_id" role="status" class="mt-1 whitespace-normal text-xs font-semibold text-amber-800">{{ \App\Support\MatingSave::MESSAGE }}</p>
                                     </td>
 
                                     <td class="min-w-40 p-2">
-                                        <input type="date" x-model="r.breeding_date" @change="dateChanged(r)" class="form-input">
+                                        <input :disabled="!!r.months_record_id" type="date" x-model="r.breeding_date" @change="dateChanged(r)" class="form-input">
                                     </td>
 
                                     <td class="min-w-48 p-2">
-                                        <select :value="matingType(r)" @change="selectMatingType(r, $event.target.value)" class="form-input">
+                                        <select :disabled="!!r.months_record_id" :value="matingType(r)" @change="selectMatingType(r, $event.target.value)" class="form-input">
                                             <option value="NM">NM</option>
                                             <option value="AI">AI</option>
                                             <option value="FTAI">FTAI</option>
@@ -335,7 +334,7 @@
                                     </td>
 
                                     <td class="min-w-64 p-2">
-                                        <input x-model="r.bull_search" @input="matchBull(r)" list="semenBullOptions" class="form-input" placeholder="Type Bull ID or name">
+                                        <input :disabled="!!r.months_record_id" x-model="r.bull_search" @input="matchBull(r)" list="semenBullOptions" class="form-input" placeholder="Type Bull ID or name">
                                         <datalist id="semenBullOptions">
                                             <template x-for="b in semenBulls" :key="b.id">
                                                 <option :value="b.bull_id" :label="b.bull_id+' — '+(b.bull_name||'(No name)')"></option>
@@ -345,19 +344,19 @@
                                     </td>
 
                                     <td class="min-w-36 p-2">
-                                        <input x-model="r.bull_id" @input="matchBullField(r,'bull_id')" class="form-input" placeholder="Bull ID">
+                                        <input :disabled="!!r.months_record_id" x-model="r.bull_id" @input="matchBullField(r,'bull_id')" class="form-input" placeholder="Bull ID">
                                     </td>
 
                                     <td class="min-w-40 p-2">
-                                        <input x-model="r.bull_name" @input="matchBullField(r,'bull_name')" class="form-input" placeholder="Optional / blank if none">
+                                        <input :disabled="!!r.months_record_id" x-model="r.bull_name" @input="matchBullField(r,'bull_name')" class="form-input" placeholder="Optional / blank if none">
                                     </td>
 
                                     <td class="min-w-24 p-2">
-                                        <input type="number" min="0" step="1" x-model="r.straws" :disabled="r.mating_type!=='AI'" class="form-input" placeholder="0">
+                                        <input type="number" min="0" step="1" x-model="r.straws" :disabled="!!r.months_record_id || r.mating_type!=='AI'" class="form-input" placeholder="0">
                                     </td>
 
                                     <td class="min-w-36 p-2">
-                                        <select x-model="r.heat_status" :disabled="r.mating_type!=='AI'" class="form-input">
+                                        <select x-model="r.heat_status" :disabled="!!r.months_record_id || r.mating_type!=='AI'" class="form-input">
                                             <option value="">Select</option>
                                             <option value="ES">ES</option>
                                             <option value="NH">NH</option>
@@ -382,15 +381,15 @@
                                     </td>
 
                                     <td class="min-w-44 p-2">
-                                        <input x-model.trim="r.mating_technician" class="form-input" placeholder="Technician name">
+                                        <input :disabled="!!r.months_record_id" x-model.trim="r.mating_technician" class="form-input" placeholder="Technician name">
                                     </td>
 
                                     <td class="min-w-40 p-2">
-                                        <input type="date" x-model="r.pd_date" @change="pdDateChanged(r)" class="form-input">
+                                        <input :disabled="!!r.months_record_id" type="date" x-model="r.pd_date" @change="pdDateChanged(r)" class="form-input">
                                     </td>
 
                                     <td class="min-w-36 p-2">
-                                        <select x-model="r.pd_result" @change="pdChanged(r)" class="form-input">
+                                        <select :disabled="!!r.months_record_id" x-model="r.pd_result" @change="pdChanged(r)" class="form-input">
                                             <option>Pending</option>
                                             <option>Negative</option>
                                             <option>Positive</option>
@@ -421,21 +420,21 @@
                                     </td>
 
                                     <td class="min-w-44 p-2">
-                                        <input x-model.trim="r.pd_technician" :disabled="r.pd_result==='Pending'" class="form-input" placeholder="Confirming technician">
+                                        <input x-model.trim="r.pd_technician" :disabled="!!r.months_record_id || r.pd_result==='Pending'" class="form-input" placeholder="Confirming technician">
                                     </td>
 
                                     <td class="min-w-40 p-2">
-                                        <input type="date" x-model="r.expected_calving" :disabled="r.pd_result!=='Positive'" class="form-input">
+                                        <input type="date" x-model="r.expected_calving" :disabled="!!r.months_record_id || r.pd_result!=='Positive'" class="form-input">
                                         <p class="help-text" x-show="!r.expected_calving && expectedCalvingFor(r)" x-text="'Calculated: '+displayDate(expectedCalvingFor(r))"></p>
                                     </td>
 
                                     <td class="min-w-40 p-2">
-                                        <input type="date" x-model="r.actual_calving" class="form-input">
+                                        <input :disabled="!!r.months_record_id" type="date" x-model="r.actual_calving" class="form-input">
                                     </td>
 
                                     <td class="min-w-48 p-2">
                                         <div class="flex items-center gap-2">
-                                            <input x-model="r.remarks" class="form-input min-w-0" placeholder="Remarks">
+                                            <input :disabled="!!r.months_record_id" x-model="r.remarks" class="form-input min-w-0" placeholder="Remarks">
                                             <button x-show="pendingPdRecord(r)" type="button" @click="openPendingPd(r)"
                                                 class="shrink-0 whitespace-nowrap rounded-lg border border-amber-400 bg-amber-100 px-2 py-2 text-xs font-bold text-amber-950 shadow-[0_0_10px_#f59e0b] hover:bg-amber-200 motion-safe:animate-pulse">
                                                 <i class="fa-solid fa-bell" aria-hidden="true"></i> Pending PD

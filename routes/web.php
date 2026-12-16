@@ -16,6 +16,7 @@ use App\Http\Controllers\FarmerDirectoryController;
 use App\Http\Controllers\FarmerRecordController;
 use App\Http\Controllers\FarmerSpreadsheetController;
 use App\Http\Controllers\MonitoringReportController;
+use App\Support\MatingSave;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Http\Request;
@@ -660,7 +661,7 @@ Route::middleware(['auth', 'workspace'])->get('/admin/breeding-api/records', fn 
         $record->straws_used = $fields['straws_used'] ?? $source['semen_used'] ?? null;
         $record->bull_name = $fields['bull_name'] ?? $record->matched_bull_name ?? null;
         $record->estrus_type = $record->estrus_type ?? $fields['estrus_type'] ?? null;
-        $record->pregnancy_months = $fields['pregnancy_months'] ?? \App\Support\MatingWorksheetMapping::pregnancyMonthsFromSource($source);
+        $record->pregnancy_months = $fields['pregnancy_months'] ?? $source['pregnancy_months'] ?? \App\Support\MatingWorksheetMapping::pregnancyMonthsFromSource($source);
         $record->pd_technician = $fields['pd_technician'] ?? \App\Support\MatingWorksheetMapping::pdTechnicianFromSource($source);
         $record->record_date = $source['record_date'] ?? $source['monitoring_date'] ?? null;
         $record->pregnancy_status = $source['pregnancy_status'] ?? null;
@@ -672,8 +673,20 @@ Route::middleware(['auth', 'workspace'])->get('/admin/breeding-api/records', fn 
         DB::table('carabaos')->whereNotNull('dam_id')->get(['dam_id as mother_id', 'birth_date'])
     ))->pipe(fn($records)=>\App\Support\OverdueCalfNotifications::annotate($records)))->name('admin.breeding-api.records');
 Route::middleware(['auth', 'workspace'])->get('/admin/breeding-api/cooperatives', fn () => DB::table('cooperatives')->orderBy('cooperative_name')->get())->name('admin.breeding-api.cooperatives');
-Route::middleware(['auth', 'workspace'])->get('/admin/breeding-api/farmers', fn () => DB::table('farmers')->orderBy('last_name')->get())->name('admin.breeding-api.farmers');
-Route::middleware(['auth', 'workspace'])->get('/admin/breeding-api/carabaos', fn () => DB::table('carabaos')->orderBy('animal_name')->get())->name('admin.breeding-api.carabaos');
+Route::middleware(['auth', 'workspace'])->get('/admin/breeding-api/farmers', function (Request $request) {
+    $request->validate(['cooperative_id' => 'required|integer|min:1']);
+    $farmers = DB::table('farmers')->where('cooperative_id', $request->integer('cooperative_id'))
+        ->orderBy('last_name')->get(['id', 'cooperative_id', 'first_name', 'middle_name', 'last_name']);
+    return response()->json($farmers, 200, ['Cache-Control' => 'private, no-store']);
+})->name('admin.breeding-api.farmers');
+Route::middleware(['auth', 'workspace'])->get('/admin/breeding-api/carabaos', function (Request $request) {
+    $request->validate(['cooperative_id' => 'required|integer|min:1', 'farmer_id' => 'required|integer|min:1']);
+    $animals = DB::table('carabaos')->where('cooperative_id', $request->integer('cooperative_id'))
+        ->where('farmer_id', $request->integer('farmer_id'))
+        ->whereRaw("LOWER(COALESCE(sex, '')) IN ('', 'female', 'f')")
+        ->orderBy('animal_name')->get(['id', 'farmer_id', 'cooperative_id', 'registry_number', 'animal_id', 'tag_number', 'sex']);
+    return response()->json($animals, 200, ['Cache-Control' => 'private, no-store']);
+})->name('admin.breeding-api.carabaos');
 Route::middleware(['auth', 'workspace'])->get('/admin/breeding-api/semen-bulls', fn () => DB::table('semen_bulls')->orderBy('bull_name')->get())->name('admin.breeding-api.semen-bulls');
 $matingApiRules = [
     'cooperative_id' => ['required', 'integer', 'exists:cooperatives,id'],
@@ -690,7 +703,7 @@ $matingApiRules = [
     'actual_calving_date' => ['nullable', 'date'], 'remarks' => ['nullable', 'string', 'max:2000'],
 ];
 $pendingMatingPdValues = ['', 'pending', 'null', 'n/a', 'na', '?'];
-$persistMatingRecord = function (array $data, ?int $recordId = null) {
+$persistMatingRecord = function (array $data, ?int $recordId = null, bool $checkPending = false) {
     $animal = DB::table('carabaos as animal')->leftJoin('farmers as farmer', 'farmer.id', '=', 'animal.farmer_id')
         ->where('animal.id', (int) $data['carabao_id'])
         ->first(['animal.*', 'farmer.cooperative_id as farmer_cooperative_id']);
@@ -699,8 +712,17 @@ $persistMatingRecord = function (array $data, ?int $recordId = null) {
     abort_unless($actualCooperativeId === (int) $data['cooperative_id'], 422, 'The animal does not belong to the selected cooperative.');
     abort_unless((int) $animal->farmer_id === (int) $data['farmer_id'], 422, 'The selected farmer does not own this animal.');
 
-    $existing = $recordId ? DB::table('mating_records')->where('id', $recordId)->first() : null;
-    if ($recordId) abort_unless($existing, 404, 'Mating record not found.');
+    if (isset($data['months_record_id'])) {
+        return MatingSave::updateMonths($animal, $actualCooperativeId, $data);
+    }
+
+    $bull = ! empty($data['semen_bull_id']) ? DB::table('semen_bulls')->where('id', $data['semen_bull_id'])->first() : null;
+    $bullCode = ($data['bull_id'] ?? null) ?: ($bull->bull_id ?? null);
+    $existing = MatingSave::target($animal, $actualCooperativeId, $recordId, $data['breeding_date'],
+        $data['mating_type'], $bullCode, $bull?->id, $checkPending);
+    if ($recordId && !$existing) {
+        MatingSave::resetDiagnosis($data);
+    }
     $source = $existing ? (json_decode((string) $existing->source_data, true) ?: []) : [];
     if (! is_array($source)) {
         $source = $existing && $existing->source_data
@@ -712,11 +734,10 @@ $persistMatingRecord = function (array $data, ?int $recordId = null) {
         'straws_used' => $data['straws_used'] ?? null, 'estrus_type' => $data['estrus_type'] ?? null,
         'pregnancy_months' => $data['pregnancy_months'] ?? null, 'pd_technician' => $data['pd_technician'] ?? null,
     ];
-    $bull = ! empty($data['semen_bull_id']) ? DB::table('semen_bulls')->where('id', $data['semen_bull_id'])->first() : null;
     $fields = [
         'carabao_id' => $animal->id, 'cooperative_id' => $actualCooperativeId, 'registry_number' => $animal->registry_number ?: $animal->animal_id,
         'mating_date' => $data['breeding_date'], 'mating_type' => in_array($data['mating_type'], ['NM', 'Natural Mating'], true) ? 'NM' : 'AI',
-        'bull_id' => ($data['bull_id'] ?? null) ?: ($bull->bull_id ?? null), 'semen_bull_id' => $bull->id ?? null,
+        'bull_id' => $bullCode, 'semen_bull_id' => $bull->id ?? null,
         'technician' => $data['mating_technician'] ?? null, 'pregnancy_check_date' => $data['pd_date'] ?? null,
         'pregnancy_result' => $data['pd_result'] ?? 'Pending', 'expected_calving_date' => $data['expected_calving_date'] ?? null,
         'actual_calving_date' => $data['actual_calving_date'] ?? null, 'remarks' => $data['remarks'] ?? null,
@@ -736,28 +757,31 @@ Route::middleware(['auth', 'workspace'])->post('/admin/breeding-api/records', fu
     $id = DB::transaction(fn () => $persistMatingRecord($data));
     return response()->json(['message' => 'Mating record saved.', 'id' => $id], 201);
 })->name('admin.breeding-api.store');
-Route::middleware(['auth', 'workspace'])->post('/admin/breeding-api/bulk-store', function (Request $request) use ($matingApiRules, $persistMatingRecord, $pendingMatingPdValues) {
+Route::middleware(['auth', 'workspace'])->post('/admin/breeding-api/bulk-store', function (Request $request) use ($matingApiRules, $persistMatingRecord) {
     $rules = ['cooperative_id' => $matingApiRules['cooperative_id'], 'records' => ['required', 'array', 'min:1', 'max:1000'], 'check_pending_pd' => ['sometimes', 'boolean']];
-    foreach ($matingApiRules as $field => $fieldRules) if ($field !== 'cooperative_id') $rules['records.*.'.$field] = $fieldRules;
     $data = $request->validate($rules);
-    $ids = DB::transaction(function () use ($data, $persistMatingRecord, $pendingMatingPdValues) {
-        if (! empty($data['check_pending_pd'])) {
-            $animalIds = collect($data['records'])->pluck('carabao_id')->unique();
-            $animals = DB::table('carabaos')->whereIn('id', $animalIds)->orderBy('id')->lockForUpdate()
-                ->get(['id', 'animal_id', 'registry_number']);
-            $registryIds = $animals->flatMap(fn ($animal) => [$animal->registry_number, $animal->animal_id])
-                ->map(fn ($identifier) => strtolower(trim((string) $identifier)))->filter()->unique()->values();
-            $pending = DB::table('mating_records')
-                ->whereIn(DB::raw("LOWER(TRIM(COALESCE(pregnancy_result, '')))"), $pendingMatingPdValues)
-                ->where(fn ($query) => $query->whereIn('carabao_id', $animalIds)
-                    ->orWhere(fn ($legacy) => $legacy->whereNull('carabao_id')->where('cooperative_id', $data['cooperative_id'])
-                        ->whereIn(DB::raw('LOWER(TRIM(registry_number))'), $registryIds)))
-                ->lockForUpdate()->first(['registry_number', 'carabao_id']);
-            abort_if($pending, 422, 'Update the pending PD result for '.($pending?->registry_number ?: 'the selected animal').' before saving.');
+    $normal = array_diff_key($matingApiRules, ['cooperative_id' => true]);
+    foreach ($data['records'] as $index => $record) {
+        abort_unless(is_array($record), 422);
+        $rowRules = $normal;
+        if (isset($record['months_record_id'])) {
+            $rowRules = ['months_record_id' => ['required', 'regex:/^(pd-)?[0-9]+$/'],
+                'pregnancy_months' => 'required|integer|between:1,11',
+                'farmer_id' => $normal['farmer_id'], 'carabao_id' => $normal['carabao_id']];
+            abort_if(array_diff_key($record, $rowRules), 422, MatingSave::MESSAGE);
         }
-        return collect($data['records'])->map(function ($record) use ($data, $persistMatingRecord) {
+        $data['records'][$index] = validator($record, $rowRules)->validate();
+    }
+    $ids = DB::transaction(function () use ($data, $persistMatingRecord) {
+        // Take locks in a consistent order even when two batches list dams differently.
+        DB::table('carabaos')->whereIn('id', array_column($data['records'], 'carabao_id'))
+            ->orderBy('id')->lockForUpdate()->get(['id']);
+        $checked = [];
+        return collect($data['records'])->map(function ($record) use ($data, $persistMatingRecord, &$checked) {
             $record['cooperative_id'] = $data['cooperative_id'];
-            return $persistMatingRecord($record);
+            $checkPending = !empty($data['check_pending_pd']) && !isset($checked[$record['carabao_id']]);
+            $checked[$record['carabao_id']] = true;
+            return $persistMatingRecord($record, null, $checkPending);
         })->all();
     });
     return response()->json(['message' => 'Mating records saved.', 'ids' => $ids], 201);
@@ -773,7 +797,7 @@ Route::middleware(['auth', 'workspace'])->patch('/admin/breeding-api/records/{id
     DB::transaction(function () use ($id, $data, $pendingMatingPdValues) {
         $record = DB::table('mating_records')->find($id);
         abort_unless($record, 404, 'Mating record not found.');
-        if ($record->carabao_id) DB::table('carabaos')->where('id', $record->carabao_id)->lockForUpdate()->first(['id']);
+        if ($record->carabao_id) MatingSave::assertOpen((object) ['id' => $record->carabao_id], (int) $record->cooperative_id);
         $record = DB::table('mating_records')->lockForUpdate()->find($id);
         abort_unless($record, 404, 'Mating record not found.');
         abort_unless(in_array(strtolower(trim((string) $record->pregnancy_result)), $pendingMatingPdValues, true), 409, 'This PD result was already updated. Refresh the records before trying again.');
@@ -800,12 +824,17 @@ Route::middleware(['auth', 'workspace'])->patch('/admin/breeding-api/records/{id
 })->whereNumber('id')->name('admin.breeding-api.pd');
 Route::middleware(['auth', 'workspace'])->put('/admin/breeding-api/records/{id}', function (Request $request, int $id) use ($matingApiRules, $persistMatingRecord) {
     $data = $request->validate($matingApiRules);
-    DB::transaction(fn()=>$persistMatingRecord($data, $id));
-    return response()->json(['message' => 'Mating record updated.', 'id' => $id]);
+    $savedId = DB::transaction(fn () => $persistMatingRecord($data, $id));
+    $created = $savedId !== $id;
+    return response()->json(['message' => $created ? 'New mating record saved.' : 'Mating record updated.', 'id' => $savedId], $created ? 201 : 200);
 })->whereNumber('id')->name('admin.breeding-api.update');
 Route::middleware(['auth', 'workspace'])->delete('/admin/breeding-api/records/{id}', function (int $id) {
-    abort_unless(DB::table('mating_records')->where('id', $id)->exists(), 404, 'Mating record not found.');
-    DB::table('mating_records')->where('id', $id)->delete();
+    DB::transaction(function () use ($id) {
+        $record = DB::table('mating_records')->find($id);
+        abort_unless($record, 404, 'Mating record not found.');
+        if ($record->carabao_id) MatingSave::assertOpen((object) ['id' => $record->carabao_id], (int) $record->cooperative_id);
+        DB::table('mating_records')->where('id', $id)->delete();
+    });
     return response()->json(['message' => 'Mating record deleted.']);
 })->whereNumber('id')->name('admin.breeding-api.delete');
 
