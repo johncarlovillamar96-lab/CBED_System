@@ -749,6 +749,10 @@ function openMonitoringService(index, service) {
     }
 }
 
+window.addEventListener('open-monitoring-calf-from-breeding', event => {
+    openMonitoringService(event.detail.index, 'calf_monitoring');
+});
+
 for (const [eventName, service] of Object.entries({
     'monitoring-calf-draft': 'calf_monitoring',
     'monitoring-breeding-draft': 'breeding',

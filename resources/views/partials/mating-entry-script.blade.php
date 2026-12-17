@@ -5,8 +5,32 @@
 @include('partials.animal-lookups')
 function matingSearchPicker() {
     return {
-        open: false,
+        open: false, panelStyle: {}, viewportHandler: null,
         query: '', limit: 50,
+        init() {
+            this.viewportHandler = () => { if (this.open) this.positionOptions(); };
+            window.addEventListener('scroll', this.viewportHandler, true);
+            window.addEventListener('resize', this.viewportHandler);
+        },
+        destroy() {
+            window.removeEventListener('scroll', this.viewportHandler, true);
+            window.removeEventListener('resize', this.viewportHandler);
+        },
+        positionOptions() {
+            const rect = this.$refs.trigger.getBoundingClientRect();
+            const margin = 8;
+            const maxHeight = 256;
+            const openAbove = window.innerHeight - rect.bottom < maxHeight && rect.top > maxHeight;
+            const width = Math.min(rect.width, window.innerWidth - margin * 2);
+            const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+            const top = openAbove
+                ? Math.max(margin, rect.top - maxHeight - 4)
+                : Math.min(rect.bottom + 4, window.innerHeight - margin - 80);
+            this.panelStyle = {
+                position: 'fixed', left: `${left}px`, top: `${top}px`, width: `${width}px`,
+                maxHeight: `${Math.min(maxHeight, window.innerHeight - top - margin)}px`, zIndex: 10000,
+            };
+        },
         matches(items) {
             const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
             const query = normalize(this.query).trim();
@@ -17,7 +41,10 @@ function matingSearchPicker() {
             if (this.open) {
                 this.query = '';
                 this.limit = 50;
-                this.$nextTick(() => this.$refs.search.focus());
+                this.$nextTick(() => {
+                    this.positionOptions();
+                    this.$refs.search.focus();
+                });
             }
         },
         closePicker() {
@@ -531,29 +558,59 @@ function breedingPage(monitoringMode = false){
         if (!stillOpen()) return;
         const row = this.bulkRows[0];
         const latest = this.monitoringMatingHistory.sort(this.breedingOrder)[0];
-        const closed = record => record?.calf_drop_reported ||
-            ((record?.mating_date || record?.pregnancy_check_date) < context.calfDraftDate);
+        const closed = record => !!record?.calf_drop_reported;
         const result = this.normalizePDResult(latest?.pregnancy_result);
-        if (result === 'Positive' && !closed(latest)) {
+        const latestReportedCalving = this.monitoringMatingHistory
+            .filter(record => record.calf_drop_reported && this.normalizePDResult(record.pregnancy_result) === 'Positive')
+            .sort((a, b) => String(b.calf_drop_report_date || '').localeCompare(String(a.calf_drop_report_date || '')))[0];
+        const latestPregnancyStart = latest?.mating_date || latest?.pregnancy_check_date || '';
+        const draftCalvingDate = context.calfDraftDate && (!latestPregnancyStart || context.calfDraftDate > latestPregnancyStart)
+            ? context.calfDraftDate : '';
+        if (result === 'Positive' && !latest?.calf_drop_reported) {
+            if (draftCalvingDate) {
+                this.prepareAfterCalving(row, draftCalvingDate, context.reportDate);
+                return;
+            }
             this.fillSavedMonitoringMating(latest);
             row.months_record_id = String(latest.id);
             row.pd_only = !!latest.pd_only;
             row.pd_semen_id = latest.semen_id || '';
+            row.pendingCalfReport = true;
             if (context.data.months_record_id === row.months_record_id) row.pregnancy_months = context.data.pregnancy_months;
             return;
         }
+        if (latestReportedCalving) {
+            this.prepareAfterCalving(row, latestReportedCalving.calf_drop_report_date, context.reportDate);
+            return;
+        }
+        if (draftCalvingDate) {
+            this.prepareAfterCalving(row, draftCalvingDate, context.reportDate);
+            return;
+        }
         if (JSON.stringify(row) !== initialRow) return;
-        if (context.data.months_record_id) this.startNewMonitoringMating(row);
         if (context.hasService && !context.data.months_record_id) {
             const saved = this.monitoringMatingHistory.find(record => !record.pd_only && Number(record.id) === Number(row.existing_mating_id));
             if (!row.pd_only && closed(saved) && row.breeding_date === saved.mating_date) {
-                this.startNewMonitoringMating(row);
-                row.afterCalving = true;
+                const postpartumDays = this.elapsedDays(saved.calf_drop_report_date, context.reportDate);
+                if (postpartumDays >= 45) {
+                    this.startNewMonitoringMating(row);
+                    row.afterCalving = true;
+                } else {
+                    row.postpartumHold = true;
+                    row.postpartumDaysRemaining = Number.isFinite(postpartumDays) ? Math.max(1, 45 - postpartumDays) : 45;
+                }
             }
             return;
         }
         if (closed(latest)) {
-            row.afterCalving = true;
+            const postpartumDays = this.elapsedDays(latest.calf_drop_report_date, context.reportDate);
+            if (postpartumDays >= 45) {
+                this.startNewMonitoringMating(row);
+                row.afterCalving = true;
+            } else {
+                row.postpartumHold = true;
+                row.postpartumDaysRemaining = Number.isFinite(postpartumDays) ? Math.max(1, 45 - postpartumDays) : 45;
+            }
             return;
         }
         if (result !== 'Negative' && latest?.mating_date && latest.mating_type) this.fillSavedMonitoringMating(latest);
@@ -584,6 +641,9 @@ function breedingPage(monitoringMode = false){
     startNewMonitoringMating(row) {
         Object.assign(row, this.emptyRow(), {
             pd_only: false,
+            pendingCalfReport: false,
+            postpartumHold: false,
+            postpartumDaysRemaining: 0,
             _diagnosisDraft: null,
             _matingDiagnosis: null,
             record_date: '',
@@ -597,6 +657,33 @@ function breedingPage(monitoringMode = false){
             breeding_date: this.monitoringMatingContext.reportDate,
             existing_mating_id: null,
         });
+    },
+
+    elapsedDays(start, end) {
+        if (!start || !end) return Number.NaN;
+        const days = (Date.parse(`${String(end).slice(0, 10)}T00:00:00Z`) - Date.parse(`${String(start).slice(0, 10)}T00:00:00Z`)) / 86400000;
+        return Number.isFinite(days) ? Math.floor(days) : Number.NaN;
+    },
+
+    prepareAfterCalving(row, birthDate, reportDate) {
+        const postpartumDays = this.elapsedDays(birthDate, reportDate);
+        if (postpartumDays >= 45) {
+            this.startNewMonitoringMating(row);
+            row.afterCalving = true;
+            return;
+        }
+        row.postpartumHold = true;
+        row.postpartumDaysRemaining = Number.isFinite(postpartumDays) ? Math.max(1, 45 - postpartumDays) : 45;
+    },
+
+    reportCalfFirst() {
+        const index = this.monitoringMatingContext?.index;
+        if (!Number.isInteger(index)) {
+            this.msg('Close this record and open Calf Monitoring for the same animal.', 'error');
+            return;
+        }
+        this.$root.close();
+        requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('open-monitoring-calf-from-breeding', {detail: {index}})));
     },
 
     switchMonitoringDiagnosis(row, checked) {
@@ -616,6 +703,10 @@ function breedingPage(monitoringMode = false){
 
     saveMonitoringMating() {
         const row = this.bulkRows[0];
+        if (row?.postpartumHold) {
+            this.msg(`A new AI can be entered ${row.postpartumDaysRemaining} day(s) after the reported birth (at least 45 days).`, 'error');
+            return;
+        }
         if (this.monitoringMatingHistoryStatus.startsWith('Loading')) return;
         if (row.months_record_id) {
             if (this.validateRows()) this.finishMonitoringMating(this.monthsPayload(row));
@@ -647,8 +738,12 @@ function breedingPage(monitoringMode = false){
         }
         if (!this.validateRows()) return;
         const data = this.toPayload(row);
+        const existingServiceData = {...this.monitoringMatingContext.data};
+        // A new mating must not carry a months-only pregnancy update ID from
+        // the prior service; the server treats that ID as an update-only payload.
+        delete existingServiceData.months_record_id;
         this.finishMonitoringMating({
-            ...this.monitoringMatingContext.data,
+            ...existingServiceData,
             existing_mating_id: row.existing_mating_id,
             pd_only: false,
             mating_form: true,
@@ -692,6 +787,31 @@ function breedingPage(monitoringMode = false){
     addRow(){this.bulkRows.push(this.emptyRow());},
     removeRow(i){this.bulkRows.splice(i,1);},
 
+    semenBullOptions(row = null) {
+        const options = this.semenBulls.map(bull => ({
+            id: String(bull.id),
+            name: [bull.bull_id, bull.bull_name].filter(Boolean).join(' — '),
+            search: [bull.bull_id, bull.bull_name].filter(Boolean).join(' '),
+        }));
+        const savedId = String(row?.semen_bull_id ?? '');
+        if (savedId && !options.some(option => option.id === savedId)) {
+            options.unshift({
+                id: savedId,
+                name: [row?.bull_id, row?.bull_name, '(saved)'].filter(Boolean).join(' — '),
+                search: [row?.bull_id, row?.bull_name].filter(Boolean).join(' '),
+            });
+        }
+        return options;
+    },
+
+    selectMatingBull(row, id) {
+        const bull = this.semenBulls.find(item => String(item.id) === String(id));
+        row.semen_bull_id = bull ? String(bull.id) : '';
+        row.bull_id = bull?.bull_id || '';
+        row.bull_name = bull?.bull_name || '';
+        row.bull_search = bull?.bull_id || '';
+    },
+
     monitoringBulls(value = '') {
         const query = String(value).trim().toLowerCase();
         const options = new Map();
@@ -715,6 +835,15 @@ function breedingPage(monitoringMode = false){
         row.bull_id = selected ? selected.bull_id : value;
         row.semen_bull_id = bull?.id || '';
         row.bull_name = bull?.bull_name || '';
+    },
+
+    selectMonitoringBull(row, value) {
+        const bull = this.monitoringBulls().find(item => item.bull_id === value) || null;
+        if (row.pd_only) {
+            row.pd_semen_id = value;
+            return;
+        }
+        this.updateMonitoringBull(row, value, bull);
     },
 
     matchBull(r){

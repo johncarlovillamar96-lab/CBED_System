@@ -96,7 +96,8 @@ class DashboardController extends Controller
         $milkTotal = $cooperativeMilk->sum('total_liters');
 
         $animalSummary = [
-            'live' => 0, 'dead' => 0, 'pregnant' => 0, 'breedable' => 0, 'lactating' => 0, 'dry' => 0,
+            'live' => 0, 'dead' => 0, 'out' => 0, 'culled' => 0, 'transfer' => 0,
+            'pregnant' => 0, 'breedable' => 0, 'lactating' => 0, 'dry' => 0,
             'parity' => 0, 'animals' => 0, 'parity_0' => 0, 'parity_1' => 0,
             'parity_2' => 0, 'parity_3' => 0, 'parity_4_plus' => 0,
         ];
@@ -105,10 +106,18 @@ class DashboardController extends Controller
         $pregnancyMethods = ['AI' => 0, 'NM' => 0, 'Unknown' => 0];
         $pregnantAnimals = [];
         if (isset($available['carabaos'])) {
+            $statusExpr = "LOWER(TRIM(COALESCE(status, '')))";
+            $exitExpr = Schema::hasColumn('carabaos', 'nature_of_exit')
+                ? "LOWER(TRIM(COALESCE(nature_of_exit, '')))"
+                : "''";
+            $effectiveExitExpr = "CASE WHEN {$statusExpr} = 'dead' OR {$exitExpr} = 'dead' THEN 'dead' WHEN {$exitExpr} <> '' THEN {$exitExpr} ELSE {$statusExpr} END";
             $totals = DB::table('carabaos')->selectRaw(
                 'COUNT(*) AS animals,
                 COUNT(CASE WHEN status = ? THEN 1 END) AS live,
-                COUNT(CASE WHEN status = ? THEN 1 END) AS dead,
+                COUNT(CASE WHEN '.$effectiveExitExpr.' = \'dead\' THEN 1 END) AS dead,
+                COUNT(CASE WHEN '.$effectiveExitExpr.' NOT IN (\'\', \'live\') THEN 1 END) AS out,
+                COUNT(CASE WHEN '.$effectiveExitExpr.' LIKE \'cull%\' THEN 1 END) AS culled,
+                COUNT(CASE WHEN '.$effectiveExitExpr.' LIKE \'transf%\' THEN 1 END) AS transfer,
                 COUNT(CASE WHEN LOWER(lactation_status) LIKE ? THEN 1 END) AS lactating,
                 COUNT(CASE WHEN LOWER(lactation_status) LIKE ? THEN 1 END) AS dry,
                 COALESCE(SUM(parity), 0) AS parity,
@@ -117,7 +126,7 @@ class DashboardController extends Controller
                 COUNT(CASE WHEN parity = 2 THEN 1 END) AS parity_2,
                 COUNT(CASE WHEN parity = 3 THEN 1 END) AS parity_3,
                 COUNT(CASE WHEN parity >= 4 THEN 1 END) AS parity_4_plus',
-                ['Live', 'Dead', '%lactat%', '%dry%']
+                ['Live', '%lactat%', '%dry%']
             )->first();
             $animalSummary = array_replace($animalSummary, array_map('intval', (array) $totals));
             $counts['carabaos'] = $animalSummary['animals'];

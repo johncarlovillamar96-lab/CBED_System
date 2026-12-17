@@ -286,7 +286,7 @@
                                 <th class="p-3">Registry Number *</th>
                                 <th class="p-3">Mating Date *</th>
                                 <th class="p-3">Mating Type *</th>
-                                <th class="p-3">Bull search (ID or Name)</th>
+                                <th class="p-3">Semen Bull ID</th>
                                 <th class="p-3">Bull ID</th>
                                 <th class="p-3">Bull Name</th>
                                 <th class="p-3">Straws</th>
@@ -334,13 +334,8 @@
                                     </td>
 
                                     <td class="min-w-64 p-2">
-                                        <input :disabled="!!r.months_record_id" x-model="r.bull_search" @input="matchBull(r)" list="semenBullOptions" class="form-input" placeholder="Type Bull ID or name">
-                                        <datalist id="semenBullOptions">
-                                            <template x-for="b in semenBulls" :key="b.id">
-                                                <option :value="b.bull_id" :label="b.bull_id+' — '+(b.bull_name||'(No name)')"></option>
-                                                <option x-show="b.bull_name" :value="b.bull_name" :label="b.bull_id+' — '+b.bull_name"></option>
-                                            </template>
-                                        </datalist>
+                                        <x-mating-search-picker label="Semen Bull ID" placeholder="Select semen bull ID" items="semenBullOptions(r)"
+                                            selected="r.semen_bull_id" on-select="value => selectMatingBull(r, value)" />
                                     </td>
 
                                     <td class="min-w-36 p-2">

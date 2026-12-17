@@ -59,6 +59,7 @@
 .dash-status dl > div, .dash-quarters > div, .dash-parities > div { min-width: 0; padding: .65rem .75rem; border-radius: .65rem; background: var(--dash-surface); }
 .dash-status dt, .dash-quarters dt, .dash-parities dt { color: var(--dash-muted); font-size: .8rem; }
 .dash-status dd, .dash-quarters dd, .dash-parities dd { margin: .15rem 0 0; color: var(--dash-navy); font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dash-status-breakdown { display: block; margin-top: .25rem; color: var(--dash-muted); font-size: .68rem; font-weight: 500; line-height: 1.4; }
 .dash-quarters dd { overflow-wrap: anywhere; }
 .dash-filter { display: flex; align-items: center; gap: .55rem; max-width: 100%; color: var(--dash-muted); font-size: .85rem; font-weight: 600; }
 .dash-filter select, .dash-filter input, .dash-button { min-height: 2.5rem; padding: .45rem .7rem; border: 1px solid var(--dash-border); border-radius: .55rem; background: var(--dash-white); color: var(--dash-ink); }

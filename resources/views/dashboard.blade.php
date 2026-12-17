@@ -20,7 +20,7 @@
     $parities = ['Parity 0' => $animalSummary['parity_0'], 'Parity 1' => $animalSummary['parity_1'],
         'Parity 2' => $animalSummary['parity_2'], 'Parity 3' => $animalSummary['parity_3'], 'Parity 4+' => $animalSummary['parity_4_plus']];
     $statuses = [
-        'Live' => $animalSummary['live'], 'Dead' => $animalSummary['dead'], 'Pregnant' => $animalSummary['pregnant'],
+        'Live' => $animalSummary['live'], 'Out Animals' => $animalSummary['out'], 'Pregnant' => $animalSummary['pregnant'],
         'Breedable' => $animalSummary['breedable'], 'Lactating' => $animalSummary['lactating'], 'Cow Dry' => $animalSummary['dry'],
         'Parity 1+' => array_sum(array_slice($parities, 1)),
     ];
@@ -64,7 +64,15 @@
         <h2 id="status-title">Animal status summary</h2>
         <dl>
             @foreach ($statuses as $label => $value)
-                <div><dt>{{ $label }}</dt><dd>{{ number_format($value) }}</dd></div>
+                <div>
+                    <dt>{{ $label }}</dt>
+                    <dd>
+                        {{ number_format($value) }}
+                        @if ($label === 'Out Animals')
+                            <small class="dash-status-breakdown">Dead {{ number_format($animalSummary['dead']) }} · Culled {{ number_format($animalSummary['culled']) }} · Transfer {{ number_format($animalSummary['transfer']) }}</small>
+                        @endif
+                    </dd>
+                </div>
             @endforeach
         </dl>
     </section>

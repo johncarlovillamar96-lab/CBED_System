@@ -28,6 +28,11 @@ final class MatingSave
         $target = $id ? $history->firstWhere('id', $id) : null;
         abort_if($id && !$target, 422, 'The selected mating record no longer belongs to this animal.');
 
+        $lastCalving = $history->pluck('calf_drop_report_date')->filter()->max();
+        if ($lastCalving && $date >= $lastCalving && Carbon::parse($date)->lt(Carbon::parse($lastCalving)->addDays(45))) {
+            abort(422, 'A new AI can be recorded starting 45 days after the reported birth.');
+        }
+
         $resolved = ($latest->calf_drop_reported ?? false) || in_array(self::code($latest->pregnancy_result ?? null),
             ['-', 'N', 'NEGATIVE', 'NOT PREGNANT', 'NON-PREGNANT', 'NO'], true);
         $pending = $checkPending && !$resolved ? $history->filter(fn ($r) => in_array(self::code($r->pregnancy_result),
@@ -52,7 +57,7 @@ final class MatingSave
         return $target ? DB::table('mating_records')->find($target->id) : null;
     }
 
-    public const MESSAGE = 'Animal is currently pregnant. Only Months of Pregnancy can be updated.';
+    public const MESSAGE = 'Animal is currently pregnant. Report the calf before entering a new mating; wait at least 45 days after calving.';
 
     private static function history(object $animal, int $cooperative): array
     {
@@ -99,7 +104,7 @@ final class MatingSave
 
     private static function locked(?object $latest): bool
     {
-        return $latest && MatingCalfReports::positive($latest) && !$latest->calf_drop_reported;
+        return $latest && MatingCalfReports::positive($latest) && ! $latest->calf_drop_reported;
     }
 
     public static function assertOpen(object $animal, int $cooperative): void
