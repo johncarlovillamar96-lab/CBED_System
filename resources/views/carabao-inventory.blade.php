@@ -173,7 +173,7 @@
                             'barangay' => 'Barangay', 'municipality' => 'Municipality', 'province' => 'Province', 'district' => 'District',
                             'region' => 'Region', 'acquisition_date' => 'Date of Acquisition', 'acquisition_cost' => 'Acquisition Cost', 'status' => 'Status',
                         ] as $field => $label)
-                            <th scope="col" @class(['pf-table-heading', 'pf-pinned' => $field === 'farmer'])
+                            <th scope="col" @class(['pf-table-heading', 'pf-pinned' => in_array($field, ['farmer', 'animal_id', 'bolus_id'], true), 'inventory-pin-farmer' => $field === 'farmer', 'inventory-pin-animal' => $field === 'animal_id', 'inventory-pin-bolus' => $field === 'bolus_id'])
                                 :aria-sort="sortKey === '{{ $field }}' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : null">
                                 <button type="button" class="pf-sort" @click="sortBy('{{ $field }}')">
                                     {{ $label }} <i class="fa-solid" aria-hidden="true"
@@ -187,9 +187,9 @@
                 <tbody class="divide-y divide-slate-100">
                     <template x-for="animal in paginatedRecords" :key="animal.id">
                         <tr class="hover:bg-slate-50">
-                            <th scope="row" class="pf-pinned px-4 py-3 font-semibold" x-text="farmerNameForAnimal(animal) || '—'"></th>
-                            <td class="whitespace-nowrap px-4 py-3 font-semibold" x-text="animal.animal_id || '—'"></td>
-                            <td class="whitespace-nowrap px-4 py-3 font-mono text-xs" x-text="animal.bolus_id || '—'"></td>
+                            <th scope="row" class="pf-pinned inventory-pin-farmer px-4 py-3 font-semibold" x-text="farmerNameForAnimal(animal) || '—'"></th>
+                            <td class="pf-pinned inventory-pin-animal whitespace-nowrap px-4 py-3 font-semibold" x-text="animal.animal_id || '—'"></td>
+                            <td class="pf-pinned inventory-pin-bolus whitespace-nowrap px-4 py-3 font-mono text-xs" x-text="animal.bolus_id || '—'"></td>
                             <td class="whitespace-nowrap px-4 py-3" x-text="animal.registry_number || '—'"></td>
                             <td class="whitespace-nowrap px-4 py-3" x-text="animal.tag_number || animal.tag_no || '—'"></td>
                             <td class="whitespace-nowrap px-4 py-3" x-text="animal.sex || '—'"></td>
@@ -1661,7 +1661,9 @@ function carabaoInventoryPage() {
         background: var(--dash-surface);
     }
     .inventory-page .pf-table-scroll { scrollbar-gutter: stable; }
-    .inventory-data-table .pf-pinned { min-width: min(10rem, 40vw); }
+    .inventory-data-table .inventory-pin-farmer { inset-inline-start: 0; width: 13rem; min-width: 13rem; }
+    .inventory-data-table .inventory-pin-animal { inset-inline-start: 13rem; width: 10rem; min-width: 10rem; }
+    .inventory-data-table .inventory-pin-bolus { inset-inline-start: 23rem; width: 10rem; min-width: 10rem; }
     .inventory-data-table thead .pf-pinned { padding-inline: 1rem; }
     .inventory-pagination b { color: var(--dash-navy); font-variant-numeric: tabular-nums; }
     .inventory-pagination select { border-color: var(--dash-border); }

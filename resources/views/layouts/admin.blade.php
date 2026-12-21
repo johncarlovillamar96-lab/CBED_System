@@ -486,7 +486,9 @@
     @endif
 
     {{-- PAGE SCRIPTS --}}
-    @include('partials.table-pagination-assets')
+    @unless(request()->routeIs('ui.exits'))
+        @include('partials.table-pagination-assets')
+    @endunless
     <script src="{{ asset('js/auto-filters.js') }}" defer></script>
     @stack('scripts')
     @include('partials.mobile-navigation')

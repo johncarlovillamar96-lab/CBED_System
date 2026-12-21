@@ -10,7 +10,7 @@
 @endif
 @if(in_array($module, ['health', 'bcs', 'milk', 'meat', 'manure', 'mtd', 'exits'], true))
     @section('workspaceBodyClass', 'dashboard-workspace')
-    @include('partials.module-dashboard-assets', ['loadCharts' => $module !== 'bcs'])
+    @include('partials.module-dashboard-assets', ['loadCharts' => !in_array($module, ['bcs', 'exits'], true)])
 @endif
 
 @section('content')
@@ -1088,7 +1088,7 @@
     @endif
 @endsection
 
-@if(in_array($module, ['milk', 'mtd', 'exits'], true))
+@if(in_array($module, ['milk', 'mtd'], true))
 @push('scripts')
 <script>
 function milkProductionEntry(cooperatives, farmers, animals, cooperative, farmer, animal, cows, contacts, source, contact) {

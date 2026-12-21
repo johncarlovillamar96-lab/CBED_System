@@ -9,7 +9,7 @@ document.querySelectorAll('form[data-auto-filters]').forEach(form => {
 
     function schedule() {
         clearTimeout(timer);
-        timer = setTimeout(apply, 500);
+        timer = setTimeout(apply, 350);
     }
 
     form.addEventListener('input', event => {

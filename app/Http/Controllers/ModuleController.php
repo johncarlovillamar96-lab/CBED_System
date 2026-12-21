@@ -480,14 +480,14 @@ if($tableDateStart!==''||$tableDateEnd!=='')$consolidatedRows=$consolidatedRows-
          if ($search !== '') {
              $pattern = '%'.$search.'%';
              $query->where(function ($builder) use ($pattern, $farmerName, $registryId) {
-                 $builder->whereLike('health_records.monitoring_date', $pattern)
+                 $builder->whereLike(DB::raw('CAST(health_records.monitoring_date AS TEXT)'), $pattern)
                      ->orWhereLike('health_records.remarks', $pattern)
                      ->orWhereLike('inventory_animal.tag_number', $pattern)
                      ->orWhereLike('inventory_animal.breed', $pattern)
                      ->orWhereLike('animal_cooperative.cooperative_name', $pattern)
                      ->orWhereLike(DB::raw("$farmerName"), $pattern)
                      ->orWhereLike(DB::raw("$registryId"), $pattern)
-                     ->orWhereLike('health_records.source_data', $pattern);
+                     ->orWhereLike(DB::raw('CAST(health_records.source_data AS TEXT)'), $pattern);
              });
          }
          \App\Support\ModuleAnalytics::period($query, $request, 'health_records.monitoring_date');

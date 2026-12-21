@@ -153,6 +153,7 @@ Route::middleware(['auth', 'workspace:monitoring'])->get('/monitoring/reports/{r
 Route::middleware(['auth', 'workspace:monitoring'])->get('/monitoring/reports/{report}', [MonitoringReportController::class, 'show'])->whereNumber('report')->name('ui.monitoring.reports.show');
 Route::middleware(['auth', 'workspace:monitoring'])->put('/monitoring/reports/{report}', [MonitoringReportController::class, 'update'])->whereNumber('report')->name('ui.monitoring.reports.update');
 Route::middleware(['auth', 'workspace'])->get('/exits', [AnimalExitController::class, 'index'])->name('ui.exits');
+Route::middleware(['auth', 'workspace'])->get('/exits/options', [AnimalExitController::class, 'options'])->name('exits.options');
 Route::middleware(['auth', 'workspace'])->post('/exits', [AnimalExitController::class, 'store'])->name('exits.store');
 Route::middleware(['auth', 'workspace'])->put('/exits/{record}', [AnimalExitController::class, 'update'])->whereNumber('record')->name('exits.update');
 Route::middleware(['auth', 'workspace'])->delete('/exits/{record}', [AnimalExitController::class, 'destroy'])->whereNumber('record')->name('exits.delete');

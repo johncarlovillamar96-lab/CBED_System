@@ -31,7 +31,7 @@ class AnimalExitController extends Controller
         }
         foreach (preg_split('/\s+/u', $filters['search'] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [] as $term) {
             $query->where(function (Builder $builder) use ($term) {
-                foreach (['cooperative_name', 'farmer_name', 'animal_identifier', 'nature_of_exit', ...self::DETAILS, 'place_of_disposal', 'remarks'] as $field) {
+                foreach (['cooperative_name', 'farmer_name', 'animal_identifier', 'animal_id', 'bolus_id', 'registry_number', 'tag_number', 'nature_of_exit', ...self::DETAILS, 'place_of_disposal', 'remarks'] as $field) {
                     $builder->orWhereLike($field, '%'.$term.'%');
                 }
             });
@@ -40,11 +40,6 @@ class AnimalExitController extends Controller
         $mortalityByYear = (clone $query)->whereRaw(self::MORTALITY)
             ->selectRaw('EXTRACT(YEAR FROM exit_date) as exit_year, COUNT(*) as deaths')
             ->groupBy('exit_year')->orderByDesc('exit_year')->get();
-        $moduleCharts = [
-            ['Monthly exits', \App\Support\ModuleAnalytics::monthly($query, 'exit_date', 'COUNT(*)'), 'line', 'Exits'],
-            ['Exit types', (clone $query)->selectRaw("COALESCE(NULLIF(TRIM(nature_of_exit), ''), 'Unspecified') as exit_type, COUNT(*) as records")
-                ->groupBy('exit_type')->orderByDesc('records')->pluck('records', 'exit_type')->all(), 'bar', 'Exits'],
-        ];
         $exitSummary = (clone $query)->selectRaw("COUNT(*) as records,
             SUM(CASE WHEN LOWER(TRIM(nature_of_exit)) LIKE 'transfer%' THEN 1 WHEN nature_of_exit IS NOT NULL THEN 0 END) as transfers,
             SUM(CASE WHEN LOWER(TRIM(nature_of_exit)) IN ('culled', 'cull', 'culling') THEN 1 WHEN nature_of_exit IS NOT NULL THEN 0 END) as culled,
@@ -55,14 +50,38 @@ class AnimalExitController extends Controller
         $rows = $query->orderByDesc('exit_date')->orderByDesc('record_id')->orderByDesc('carabao_id')->paginate(TablePagination::size($request))->withQueryString();
         $rows->through($this->withLocation(...));
         $exitCooperatives = DB::table('cooperatives')->orderBy('cooperative_name')->get(['id', 'cooperative_name']);
-        $exitFarmers = DB::table('farmers')->whereNotNull('cooperative_id')->orderBy('last_name')->orderBy('first_name')
-            ->select('id', 'cooperative_id')->selectRaw("CONCAT_WS(' ', first_name, NULLIF(middle_name, ''), last_name) as name")->get();
-        $exitAnimals = DB::table('carabaos as animal')->join('farmers as farmer', 'farmer.id', '=', 'animal.farmer_id')->orderBy('animal.animal_id')
-            ->select('animal.id', 'animal.farmer_id', 'animal.animal_name', 'animal.entrustment', 'animal.ownership_status')
-            ->selectRaw("COALESCE(animal.cooperative_id, farmer.cooperative_id) as cooperative_id,
-                COALESCE(NULLIF(animal.animal_id, ''), NULLIF(animal.registry_number, ''), NULLIF(animal.tag_number, ''), CONCAT('', animal.id)) as animal_number")->get();
 
-        return view('modules.index', compact('columns', 'rows', 'filters', 'exitTypes', 'exitSummary', 'mortalityByYear', 'exitCooperatives', 'exitFarmers', 'exitAnimals', 'moduleCharts') + ['module' => 'exits', 'moduleTitle' => 'Animal Exits']);
+        return view('modules.index', compact('columns', 'rows', 'filters', 'exitTypes', 'exitSummary', 'mortalityByYear', 'exitCooperatives') + ['module' => 'exits', 'moduleTitle' => 'Animal Exits']);
+    }
+
+    public function options(Request $request)
+    {
+        $filters = $request->validate([
+            'cooperative_id' => ['required_without:farmer_id', 'prohibited_with:farmer_id', 'integer', 'min:1'],
+            'farmer_id' => ['required_without:cooperative_id', 'prohibited_with:cooperative_id', 'integer', 'min:1'],
+        ]);
+
+        if (isset($filters['cooperative_id'])) {
+            $cooperativeId = (int) $filters['cooperative_id'];
+            abort_unless(DB::table('cooperatives')->where('id', $cooperativeId)->exists(), 404);
+
+            $farmers = DB::table('farmers')->where('cooperative_id', $cooperativeId)
+                ->orderBy('last_name')->orderBy('first_name')
+                ->select('id', 'cooperative_id')
+                ->selectRaw("CONCAT_WS(' ', first_name, NULLIF(middle_name, ''), last_name) as name")
+                ->get();
+
+            return response()->json(['farmers' => $farmers], 200, ['Cache-Control' => 'private, no-store']);
+        }
+
+        $farmerId = (int) $filters['farmer_id'];
+        abort_unless(DB::table('farmers')->where('id', $farmerId)->exists(), 404);
+        $animals = DB::table('carabaos as animal')->where('animal.farmer_id', $farmerId)->orderBy('animal.animal_id')
+            ->select('animal.id', 'animal.farmer_id', 'animal.animal_name', 'animal.entrustment', 'animal.ownership_status')
+            ->selectRaw("COALESCE(NULLIF(animal.animal_id, ''), NULLIF(animal.registry_number, ''), NULLIF(animal.tag_number, ''), CONCAT('', animal.id)) as animal_number")
+            ->get();
+
+        return response()->json(['animals' => $animals], 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function transferredAnimals()
@@ -88,6 +107,7 @@ class AnimalExitController extends Controller
             ->selectRaw("history.id as record_id, history.carabao_id, cooperative.id as cooperative_id, cooperative.cooperative_name,
                 COALESCE(NULLIF(history.farmer_name, ''), $farmerName) as farmer_name,
                 COALESCE(NULLIF(history.registry_number, ''), $animalId) as animal_identifier,
+                animal.animal_id, animal.bolus_id, animal.registry_number, animal.tag_number,
                 history.exit_date, history.nature_of_exit,
                 CASE WHEN history.details_entered THEN history.reason_of_exit ELSE animal.exit_reason END as reason_of_exit,
                 CASE WHEN history.details_entered THEN history.entrustment ELSE animal.entrustment END as entrustment,
@@ -102,7 +122,8 @@ class AnimalExitController extends Controller
             ->where(fn (Builder $query) => $query->whereRaw("NULLIF(TRIM(animal.nature_of_exit), '') IS NOT NULL")->orWhereIn('animal.status', ['Out', 'Dead']))
             ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('nature_of_exits as existing')->whereColumn('existing.carabao_id', 'animal.id'))
             ->selectRaw("NULL as record_id, animal.id as carabao_id, cooperative.id as cooperative_id, cooperative.cooperative_name,
-                $farmerName as farmer_name, $animalId as animal_identifier, animal.death_date as exit_date,
+                $farmerName as farmer_name, $animalId as animal_identifier,
+                animal.animal_id, animal.bolus_id, animal.registry_number, animal.tag_number, animal.death_date as exit_date,
                 COALESCE(NULLIF(animal.nature_of_exit, ''), animal.status) as nature_of_exit, animal.exit_reason as reason_of_exit,
                 animal.entrustment, animal.ownership_status, animal.disposed_to, NULL as disposal_province, NULL as disposal_municipality,
                 NULL as disposal_barangay, animal.place_of_disposal, animal.remarks");

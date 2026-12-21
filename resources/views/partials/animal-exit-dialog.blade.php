@@ -5,7 +5,7 @@
     $exitNatureOptions = ['Dead', 'Culled', 'Sold', 'Transferred', 'Disposed', 'Out'];
 @endphp
 
-<dialog id="animal-exit-dialog" x-data="animalExitDialog(@js($exitCooperatives ?? []), @js($exitFarmers ?? []), @js($exitAnimals ?? []), @js($exitFormFields), @js($exitNatureOptions), @js(route('exits.store')), @js(now()->toDateString()), @js($monitoringExit ?? false))"
+<dialog id="animal-exit-dialog" x-data="animalExitDialog(@js($exitCooperatives ?? []), @js($exitFormFields), @js($exitNatureOptions), @js(route('exits.store')), @js(route('exits.options')), @js(now()->toDateString()), @js($monitoringExit ?? false))"
     @exit-record.window="showExit($event.detail)" @open-monitoring-exit.window="showMonitoringExit($event.detail)" @cancel="if(saving)$event.preventDefault()" aria-labelledby="animal-exit-title"
     class="m-auto max-h-[94vh] w-[96vw] max-w-6xl overflow-auto rounded-2xl bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-950/60">
     <form @submit.prevent="save()">
