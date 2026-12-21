@@ -736,12 +736,14 @@
 
                                     $value = data_get($row, $columnKey);
                                     $wrapMilkCooperative = $module === 'milk' && $columnKey === 'cooperative_name_display';
+                                    $wrapExitText = $module === 'exits' && in_array($columnKey, ['cooperative_name', 'farmer_name', 'reason_of_exit', 'disposed_to', 'remarks'], true);
                                     $wrapCell = $wrapMilkCooperative
+                                        || $wrapExitText
                                         || ($module === 'health' && in_array($columnKey, ['services', 'dosage_ml', 'remarks', 'actions'], true))
                                         || ($module === 'mtd' && $columnKey === 'remarks');
                                 @endphp
 
-                                <td class="td {{ $module === 'mtd' && $columnKey === 'remarks' ? 'min-w-[20rem] max-w-[32rem]' : 'max-w-xs' }} {{ $wrapCell ? 'whitespace-normal' : 'whitespace-nowrap' }} {{ $wrapMilkCooperative ? 'break-words' : '' }}">
+                                <td class="td {{ $module === 'mtd' && $columnKey === 'remarks' ? 'min-w-[20rem] max-w-[32rem]' : 'max-w-xs' }} {{ $wrapCell ? 'whitespace-normal' : 'whitespace-nowrap' }} {{ $wrapMilkCooperative || $wrapExitText ? 'break-words' : '' }}">
                                     @if($module === 'milk' && $columnKey === 'milk_source')
                                         {{ $milkSources[$value] ?? $value }}
                                     @elseif($module === 'fhpr' && $columnKey === 'days_in_milk')
