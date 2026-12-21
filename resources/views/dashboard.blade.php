@@ -29,7 +29,7 @@
     $liveInventory = array_sum(array_column($provincialSummary, 'live'));
     $pregnantTotal = $animalSummary['pregnant'];
     $pregnancy = ['AI · Artificial insemination' => $pregnancyMethods['AI'], 'NM · Natural mating' => $pregnancyMethods['NM'],
-        'Method unknown' => $pregnancyMethods['Unknown']];
+    'Method unknown' => $pregnancyMethods['Unknown']];
     $pregnancyColors = ['#002366', '#F5B800', '#7d8aa1'];
     $classifications = ['female' => $classificationSummary['female'] ?? [], 'male' => $classificationSummary['male'] ?? []];
     $unrecordedClassifications = $classificationSummary['unknown'] ?? [];
