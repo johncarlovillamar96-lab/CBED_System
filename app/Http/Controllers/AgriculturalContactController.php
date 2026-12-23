@@ -172,8 +172,16 @@ class AgriculturalContactController extends Controller
         }
         if ($tab === 'dashboard') {
             $breedingTotals = array_map('count', $this->privateFarmerBreedingGroups(collect([$farmer]))[$contact]);
-
-            return view('private-farmer-profile', compact('farmer', 'tabs', 'tab', 'hasWorkbook', 'breedingTotals', 'milkTotals'));
+            $productionYear = $request->integer('year', 2026);
+            abort_if($productionYear < 1900 || $productionYear > 2100, 422, 'Enter a valid production year.');
+            $monthlyMilkProduction = [];
+            foreach (range(1, 12) as $month) {
+                $start = sprintf('%04d-%02d-01', $productionYear, $month);
+                $monthlyMilkProduction[\Illuminate\Support\Carbon::createFromDate($productionYear, $month, 1)->format('F')] = $milkQuery === null
+                    ? 0
+                    : (float) (clone $milkQuery)->whereBetween('record.record_date', [$start, \Illuminate\Support\Carbon::parse($start)->endOfMonth()->toDateString()])->sum('record.total_liters');
+            }
+            return view('private-farmer-profile', compact('farmer', 'tabs', 'tab', 'hasWorkbook', 'breedingTotals', 'milkTotals', 'productionYear', 'monthlyMilkProduction'));
         }
         if ($databaseMilk) {
             $size = TablePagination::size($request);

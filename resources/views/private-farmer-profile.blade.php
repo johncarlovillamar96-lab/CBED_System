@@ -9,6 +9,10 @@
     <link rel="stylesheet" href="{{ asset('css/private-farmers.css') }}">
 @endpush
 
+@if ($tab === 'dashboard')
+    @include('partials.module-dashboard-assets')
+@endif
+
 @section('content')
     @if ($tab !== 'dashboard' && !($databaseMilk ?? false))
     @php
@@ -148,6 +152,22 @@
                     <a class="dash-button pf-action" href="{{ route('ui.private-farmers.profile', ['contact' => $farmer->id, 'tab' => 'milk']) }}#private-milk-records">View milk records</a>
                 </div>
                 @include('partials.private-farmer-milk-totals')
+                <div class="mt-6 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h4 class="font-semibold text-[#002366]">Milk production per month</h4>
+                        <p class="dash-muted">Total milk produced in {{ $productionYear }}, grouped by record date.</p>
+                    </div>
+                    <form method="get" action="{{ route('ui.private-farmers.profile', $farmer->id) }}" class="flex items-end gap-2">
+                        <input type="hidden" name="tab" value="dashboard">
+                        <label for="milk-production-year" class="text-sm font-medium text-slate-700">Year</label>
+                        <input id="milk-production-year" class="pf-input w-24" type="number" name="year" min="1900" max="2100" value="{{ $productionYear }}">
+                        <button class="dash-button pf-action" type="submit">View</button>
+                    </form>
+                </div>
+                <div class="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]">
+                    @include('partials.module-chart', ['type' => 'line', 'title' => "Monthly milk production ($productionYear)", 'unit' => 'L', 'values' => $monthlyMilkProduction, 'navy' => true])
+                    @include('partials.module-chart', ['type' => 'doughnut', 'title' => 'Breedable, lactating, and pregnant', 'unit' => 'animals', 'values' => $breedingTotals])
+                </div>
             </section>
         @elseif ($databaseMilk ?? false)
             @include('partials.private-farmer-milk-records')

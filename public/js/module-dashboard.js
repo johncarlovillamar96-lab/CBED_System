@@ -12,6 +12,7 @@
         if (plot.hidden) return;
 
         const line = container.dataset.type === 'line';
+        const circle = container.dataset.type === 'doughnut' || container.dataset.type === 'pie';
         const navy = container.hasAttribute('data-chart-navy');
         const color = navy ? '#002366' : (line ? '#059669' : '#2563eb');
         new Chart(canvas, {
@@ -21,8 +22,9 @@
                 datasets: [{
                     label: container.dataset.unit,
                     data: rows.map(row => Number(row.dataset.value)),
-                    backgroundColor: line ? (navy ? '#dbeafe' : '#d1fae5') : color,
-                    borderColor: color,
+                    backgroundColor: circle ? ['#002366', '#F5B800', '#7d8aa1'] : (line ? (navy ? '#dbeafe' : '#d1fae5') : color),
+                    borderColor: circle ? '#ffffff' : color,
+                    borderWidth: circle ? 2 : 1,
                     borderRadius: 4,
                     maxBarThickness: 8,
                     fill: line,
@@ -36,8 +38,8 @@
                 maintainAspectRatio: false,
                 indexAxis: line ? 'x' : 'y',
                 interaction: {mode: 'index', intersect: false},
-                plugins: {legend: {display: false}},
-                scales: line ? {
+                plugins: {legend: {display: circle, position: 'bottom'}},
+                scales: circle ? {} : line ? {
                     x: {ticks: {maxTicksLimit: 12}, grid: {display: false}},
                     y: {beginAtZero: true, title: {display: true, text: container.dataset.unit}},
                 } : {
